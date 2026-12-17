@@ -7,6 +7,7 @@ data class Comic(
     val title: String,
     val fileName: String,
     val folderUri: String,
+    val relativePath: String = "",
     val totalPages: Int,
     val lastReadPage: Int,
     val lastReadTimestamp: Long,

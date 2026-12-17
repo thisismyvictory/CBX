@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ComicEntity::class, ReadingHistoryEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class CbxDatabase : RoomDatabase() {
@@ -36,13 +36,19 @@ abstract class CbxDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE comics ADD COLUMN relativePath TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context): CbxDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 CbxDatabase::class.java,
                 "cbx_database"
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

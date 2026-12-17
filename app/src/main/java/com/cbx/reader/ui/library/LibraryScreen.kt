@@ -2,6 +2,7 @@ package com.cbx.reader.ui.library
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -20,13 +21,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.MenuBook
@@ -101,6 +107,10 @@ fun LibraryScreen(
         val message = uiState.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.clearError()
+    }
+
+    BackHandler(enabled = uiState.currentPath.isNotEmpty()) {
+        viewModel.navigateUp()
     }
 
     val pendingBundle = uiState.pendingBundleComic
@@ -213,10 +223,27 @@ fun LibraryScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    val titleText = if (uiState.currentPath.isEmpty()) {
+                        "CBX"
+                    } else {
+                        uiState.currentPath.substringAfterLast('/')
+                    }
                     Text(
-                        text = "CBX",
-                        style = MaterialTheme.typography.titleLarge
+                        text = titleText,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                },
+                navigationIcon = {
+                    if (uiState.currentPath.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.navigateUp() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Carpeta anterior"
+                            )
+                        }
+                    }
                 },
                 actions = {
                     if (uiState.hasFolderSelected) {
@@ -294,7 +321,15 @@ fun LibraryScreen(
                 )
             }
 
-            if (uiState.comics.isEmpty() && !uiState.isScanning) {
+            if (uiState.hasFolderSelected && (uiState.currentPath.isNotEmpty() || uiState.subfolders.isNotEmpty())) {
+                BreadcrumbBar(
+                    rootName = uiState.rootFolderName,
+                    currentPath = uiState.currentPath,
+                    onSegmentClick = { targetPath -> viewModel.openFolder(targetPath) }
+                )
+            }
+
+            if (uiState.subfolders.isEmpty() && uiState.comics.isEmpty() && !uiState.isScanning) {
                 EmptyLibraryState(
                     hasFolderSelected = uiState.hasFolderSelected,
                     onSelectFolder = { folderPickerLauncher.launch(null) },
@@ -309,6 +344,16 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
+                        items = uiState.subfolders,
+                        key = { "folder:${it.fullRelativePath}" }
+                    ) { folder ->
+                        FolderGridCard(
+                            folder = folder,
+                            onClick = { viewModel.openFolder(folder.fullRelativePath) }
+                        )
+                    }
+
+                    items(
                         items = uiState.comics,
                         key = { it.uri.toString() }
                     ) { comic ->
@@ -318,6 +363,123 @@ fun LibraryScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreadcrumbBar(
+    rootName: String,
+    currentPath: String,
+    onSegmentClick: (String) -> Unit
+) {
+    val segments = remember(currentPath) {
+        if (currentPath.isEmpty()) emptyList() else currentPath.split('/')
+    }
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
+        item(key = "root") {
+            val isSelected = currentPath.isEmpty()
+            Text(
+                text = rootName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onSegmentClick("") }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+
+        itemsIndexed(segments) { index, segment ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val targetPath = segments.take(index + 1).joinToString("/")
+                val isLast = index == segments.lastIndex
+                Text(
+                    text = segment,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isLast) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSegmentClick(targetPath) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderGridCard(
+    folder: LibraryFolder,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Folder,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    minLines = 2
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

@@ -2,6 +2,7 @@ package com.cbx.reader.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.cbx.reader.data.archive.ArchiveExtractor
 import com.cbx.reader.data.archive.ArchiveInspectionResult
@@ -41,6 +42,7 @@ class ComicRepository(
     }
 
     val folderUri: Flow<String?> = preferences.folderUri
+    val rootFolderName: Flow<String> = preferences.rootFolderName
     val readingMode: Flow<ReadingMode> = preferences.readingMode
     val themeMode: Flow<ThemeMode> = preferences.themeMode
 
@@ -127,21 +129,30 @@ class ComicRepository(
         return extracted
     }
 
+    private data class DiscoveredComicFile(
+        val uri: Uri,
+        val name: String,
+        val relativePath: String
+    )
+
     /**
-     * Scans the SAF directory tree at [treeUri], extracts page counts for newly discovered
-     * CBZ/CBR/ZIP/RAR archives, preserves existing reading progress, and syncs Room.
+     * Scans the SAF directory tree at [treeUri] recursively using [DocumentsContract],
+     * extracts page counts for newly discovered CBZ/CBR/ZIP/RAR archives, preserves existing
+     * reading progress, and syncs Room.
      */
     suspend fun scanFolder(treeUri: Uri): Int = withContext(Dispatchers.IO) {
-        preferences.saveFolderUri(treeUri.toString())
+        val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
+        val rootName = rootDoc?.name?.takeIf { it.isNotBlank() } ?: "Comics"
+        preferences.saveFolderUri(treeUri.toString(), rootName)
 
-        val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext 0
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val existingByUri = comicDao.getAllOnce().associateBy { it.uri }
 
-        val discoveredFiles = mutableListOf<DocumentFile>()
-        collectComicFiles(root, discoveredFiles)
+        val discoveredFiles = mutableListOf<DiscoveredComicFile>()
+        collectComicFilesFast(treeUri, rootDocId, "", discoveredFiles)
 
         val entities = discoveredFiles.mapNotNull { file ->
-            val name = file.name ?: return@mapNotNull null
+            val name = file.name
             val uriString = file.uri.toString()
             val existing = existingByUri[uriString]
             val lowerName = name.lowercase(Locale.ROOT)
@@ -183,6 +194,7 @@ class ComicRepository(
                 title = title,
                 fileName = name,
                 folderUri = treeUri.toString(),
+                relativePath = file.relativePath,
                 totalPages = totalPages,
                 lastReadPage = clampedPage,
                 lastReadTimestamp = existing?.lastReadTimestamp ?: 0L,
@@ -215,20 +227,48 @@ class ComicRepository(
         return if (parentDir.isBlank()) "/" else "$parentDir/"
     }
 
-    private fun collectComicFiles(dir: DocumentFile, out: MutableList<DocumentFile>) {
-        val children = dir.listFiles()
-        for (child in children) {
-            if (child.isDirectory) {
-                val dirName = child.name ?: ""
-                if (!dirName.startsWith(".")) {
-                    collectComicFiles(child, out)
-                }
-            } else if (child.isFile) {
-                val name = child.name?.lowercase(Locale.ROOT) ?: continue
-                if (name.endsWith(".cbz") || name.endsWith(".cbr") ||
-                    name.endsWith(".zip") || name.endsWith(".rar")
-                ) {
-                    out.add(child)
+    private fun collectComicFilesFast(
+        treeUri: Uri,
+        parentDocId: String,
+        currentRelativePath: String,
+        out: MutableList<DiscoveredComicFile>
+    ) {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+            while (cursor.moveToNext()) {
+                val docId = cursor.getString(idCol) ?: continue
+                val name = cursor.getString(nameCol) ?: continue
+                val mime = cursor.getString(mimeCol) ?: ""
+
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    if (!name.startsWith(".")) {
+                        val nextPath = if (currentRelativePath.isEmpty()) name else "$currentRelativePath/$name"
+                        collectComicFilesFast(treeUri, docId, nextPath, out)
+                    }
+                } else {
+                    val lower = name.lowercase(Locale.ROOT)
+                    if (lower.endsWith(".cbz") || lower.endsWith(".cbr") ||
+                        lower.endsWith(".zip") || lower.endsWith(".rar")
+                    ) {
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        out.add(
+                            DiscoveredComicFile(
+                                uri = docUri,
+                                name = name,
+                                relativePath = currentRelativePath
+                            )
+                        )
+                    }
                 }
             }
         }

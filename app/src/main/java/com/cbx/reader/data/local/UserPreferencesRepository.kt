@@ -19,12 +19,17 @@ class UserPreferencesRepository(
 ) {
     private object Keys {
         val FOLDER_URI = stringPreferencesKey("comics_folder_uri")
+        val ROOT_FOLDER_NAME = stringPreferencesKey("root_folder_name")
         val READING_MODE = stringPreferencesKey("reading_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     val folderUri: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[Keys.FOLDER_URI]
+    }
+
+    val rootFolderName: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ROOT_FOLDER_NAME] ?: "Biblioteca"
     }
 
     val readingMode: Flow<ReadingMode> = context.dataStore.data.map { prefs ->
@@ -39,9 +44,10 @@ class UserPreferencesRepository(
 
     suspend fun getFolderUriOnce(): String? = folderUri.first()
 
-    suspend fun saveFolderUri(uri: String) {
+    suspend fun saveFolderUri(uri: String, rootName: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.FOLDER_URI] = uri
+            prefs[Keys.ROOT_FOLDER_NAME] = rootName
         }
     }
 
