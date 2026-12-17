@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- Left page -->
+    <path
+        android:fillColor="#E6E8EE"
+        android:pathData="M104,148 C104,136 114,128 126,128 H224 C240,128 250,138 250,154 V372 C240,362 224,358 206,358 H126 C114,358 104,350 104,338 Z" />
+    <!-- Right page -->
+    <path
+        android:fillColor="#8AB4F8"
+        android:pathData="M408,148 C408,136 398,128 386,128 H288 C272,128 262,138 262,154 V372 C272,362 288,358 306,358 H386 C398,358 408,350 408,338 Z" />
+    <!-- Subtle panel lines on left page -->
+    <path
+        android:fillColor="#240E0F13"
+        android:pathData="M136,156 H214 A8,8 0 0,1 222,164 V220 A8,8 0 0,1 214,228 H136 A8,8 0 0,1 128,220 V164 A8,8 0 0,1 136,156 Z" />
+    <path
+        android:fillColor="#240E0F13"
+        android:pathData="M136,242 H214 A8,8 0 0,1 222,250 V322 A8,8 0 0,1 214,330 H136 A8,8 0 0,1 128,322 V250 A8,8 0 0,1 136,242 Z" />
+</vector>
