@@ -1,7 +1,9 @@
 package com.cbx.reader.ui.library
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,15 +25,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
@@ -45,15 +52,18 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -69,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,13 +104,11 @@ fun LibraryScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-            } catch (_: SecurityException) {
-                // Provider may not support persistable permissions; continue with temporary grant
-            }
+            Log.d("CBX_SCAN", "Carpeta seleccionada desde ACTION_OPEN_DOCUMENT_TREE: $uri")
+            takePersistableTreePermission(context, uri)
             viewModel.onFolderSelected(uri)
+        } else {
+            Log.d("CBX_SCAN", "Selección de carpeta cancelada (uri == null)")
         }
     }
 
@@ -109,8 +118,14 @@ fun LibraryScreen(
         viewModel.clearError()
     }
 
-    BackHandler(enabled = uiState.currentPath.isNotEmpty()) {
-        viewModel.navigateUp()
+    BackHandler(
+        enabled = uiState.selectedTab == LibraryTab.DIRECTORIES || uiState.currentPath.isNotEmpty()
+    ) {
+        if (uiState.selectedTab == LibraryTab.DIRECTORIES) {
+            viewModel.selectTab(LibraryTab.LIBRARY)
+        } else {
+            viewModel.navigateUp()
+        }
     }
 
     val pendingBundle = uiState.pendingBundleComic
@@ -321,46 +336,81 @@ fun LibraryScreen(
                 )
             }
 
-            if (uiState.hasFolderSelected && (uiState.currentPath.isNotEmpty() || uiState.subfolders.isNotEmpty())) {
-                BreadcrumbBar(
+            if (uiState.hasFolderSelected) {
+                AddressBar(
                     rootName = uiState.rootFolderName,
                     currentPath = uiState.currentPath,
-                    onSegmentClick = { targetPath -> viewModel.openFolder(targetPath) }
+                    onSegmentClick = { targetPath -> viewModel.openFolder(targetPath) },
+                    onNavigateUp = { viewModel.navigateUp() }
+                )
+
+                LibrarySectionTabs(
+                    selectedTab = uiState.selectedTab,
+                    onSelectTab = { tab -> viewModel.selectTab(tab) }
                 )
             }
 
-            if (uiState.subfolders.isEmpty() && uiState.comics.isEmpty() && !uiState.isScanning) {
-                EmptyLibraryState(
-                    hasFolderSelected = uiState.hasFolderSelected,
-                    onSelectFolder = { folderPickerLauncher.launch(null) },
-                    onRescan = { viewModel.rescanFolder() }
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 148.dp),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(
-                        items = uiState.subfolders,
-                        key = { "folder:${it.fullRelativePath}" }
-                    ) { folder ->
-                        FolderGridCard(
-                            folder = folder,
-                            onClick = { viewModel.openFolder(folder.fullRelativePath) }
-                        )
-                    }
+            when {
+                !uiState.hasFolderSelected -> {
+                    EmptyLibraryState(
+                        hasFolderSelected = false,
+                        canNavigateUp = false,
+                        onSelectFolder = { folderPickerLauncher.launch(null) },
+                        onRescan = { viewModel.rescanFolder() },
+                        onNavigateUp = { }
+                    )
+                }
 
-                    items(
-                        items = uiState.comics,
-                        key = { it.uri.toString() }
-                    ) { comic ->
-                        ComicGridCard(
-                            comic = comic,
-                            onClick = { viewModel.onComicClicked(comic, onComicClick) }
-                        )
+                uiState.selectedTab == LibraryTab.DIRECTORIES -> {
+                    DirectoriesTabContent(
+                        directories = uiState.allDirectories,
+                        rootFolderName = uiState.rootFolderName,
+                        currentPath = uiState.currentPath,
+                        isScanning = uiState.isScanning,
+                        onDirectoryClick = { path -> viewModel.openFolder(path) },
+                        onSelectRootFolder = { folderPickerLauncher.launch(null) },
+                        onRescan = { viewModel.rescanFolder() }
+                    )
+                }
+
+                uiState.subfolders.isEmpty() && uiState.comics.isEmpty() && !uiState.isScanning -> {
+                    EmptyLibraryState(
+                        hasFolderSelected = true,
+                        canNavigateUp = uiState.currentPath.isNotEmpty(),
+                        onSelectFolder = { folderPickerLauncher.launch(null) },
+                        onRescan = { viewModel.rescanFolder() },
+                        onNavigateUp = { viewModel.navigateUp() }
+                    )
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(
+                            items = uiState.subfolders,
+                            key = { "folder:${it.fullRelativePath}" },
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) { folder ->
+                            FolderListRow(
+                                folder = folder,
+                                onClick = { viewModel.openFolder(folder.fullRelativePath) }
+                            )
+                        }
+
+                        items(
+                            items = uiState.comics,
+                            key = { it.uri.toString() }
+                        ) { comic ->
+                            ComicGridCard(
+                                comic = comic,
+                                onClick = { viewModel.onComicClicked(comic, onComicClick) }
+                            )
+                        }
                     }
                 }
             }
@@ -369,69 +419,296 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun BreadcrumbBar(
+private fun AddressBar(
     rootName: String,
     currentPath: String,
-    onSegmentClick: (String) -> Unit
+    onSegmentClick: (String) -> Unit,
+    onNavigateUp: () -> Unit
 ) {
     val segments = remember(currentPath) {
         if (currentPath.isEmpty()) emptyList() else currentPath.split('/')
     }
+    val listState = rememberLazyListState()
 
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-    ) {
-        item(key = "root") {
-            val isSelected = currentPath.isEmpty()
-            Text(
-                text = rootName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onSegmentClick("") }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+    LaunchedEffect(currentPath) {
+        val lastIndex = segments.size
+        if (lastIndex >= 0) {
+            listState.animateScrollToItem(lastIndex)
         }
+    }
 
-        itemsIndexed(segments) { index, segment ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
                 Icon(
-                    imageVector = Icons.Default.ChevronRight,
+                    imageVector = Icons.Default.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.primary
                 )
-                val targetPath = segments.take(index + 1).joinToString("/")
-                val isLast = index == segments.lastIndex
-                Text(
-                    text = segment,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isLast) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onSegmentClick(targetPath) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+
+                LazyRow(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    item(key = "root") {
+                        val isAtRoot = currentPath.isEmpty()
+                        Text(
+                            text = rootName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isAtRoot) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isAtRoot) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onSegmentClick("") }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    itemsIndexed(segments) { index, segment ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "/",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                            )
+                            val targetPath = segments.take(index + 1).joinToString("/")
+                            val isLast = index == segments.lastIndex
+                            Text(
+                                text = segment,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isLast) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSegmentClick(targetPath) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (currentPath.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onNavigateUp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowUpward,
+                            contentDescription = "Subir nivel",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Subir",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibrarySectionTabs(
+    selectedTab: LibraryTab,
+    onSelectTab: (LibraryTab) -> Unit
+) {
+    PrimaryTabRow(
+        selectedTabIndex = if (selectedTab == LibraryTab.LIBRARY) 0 else 1,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.primary
+    ) {
+        Tab(
+            selected = selectedTab == LibraryTab.LIBRARY,
+            onClick = { onSelectTab(LibraryTab.LIBRARY) },
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CollectionsBookmark,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text("Biblioteca")
+                }
+            }
+        )
+        Tab(
+            selected = selectedTab == LibraryTab.DIRECTORIES,
+            onClick = { onSelectTab(LibraryTab.DIRECTORIES) },
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text("Directorios")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DirectoriesTabContent(
+    directories: List<LibraryFolder>,
+    rootFolderName: String,
+    currentPath: String,
+    isScanning: Boolean,
+    onDirectoryClick: (String) -> Unit,
+    onSelectRootFolder: () -> Unit,
+    onRescan: () -> Unit
+) {
+    if (directories.isEmpty() && !isScanning) {
+        EmptyLibraryState(
+            hasFolderSelected = true,
+            canNavigateUp = false,
+            onSelectFolder = onSelectRootFolder,
+            onRescan = onRescan,
+            onNavigateUp = { }
+        )
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(
+            items = directories,
+            key = { "dir:${it.fullRelativePath}" }
+        ) { folder ->
+            val depth = if (folder.fullRelativePath.isEmpty()) {
+                0
+            } else {
+                folder.fullRelativePath.count { it == '/' } + 1
+            }
+            val displayPath = if (folder.fullRelativePath.isEmpty()) {
+                "$rootFolderName (raíz)"
+            } else {
+                "$rootFolderName / ${folder.fullRelativePath.replace("/", " / ")}"
+            }
+            val isSelected = folder.fullRelativePath == currentPath
+
+            DirectoryExplorerRow(
+                folder = folder,
+                subtitle = displayPath,
+                depth = depth,
+                isSelected = isSelected,
+                onClick = { onDirectoryClick(folder.fullRelativePath) }
+            )
         }
     }
 }
 
 @Composable
-private fun FolderGridCard(
+private fun DirectoryExplorerRow(
+    folder: LibraryFolder,
+    subtitle: String,
+    depth: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val startIndent = (depth.coerceAtMost(4) * 14).dp
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startIndent)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.FolderOpen else Icons.Default.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+                Text(
+                    text = "$subtitle · $countLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FolderListRow(
     folder: LibraryFolder,
     onClick: () -> Unit
 ) {
@@ -444,36 +721,26 @@ private fun FolderGridCard(
             containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Folder,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    minLines = 2
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
                 val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
                 Text(
                     text = countLabel,
@@ -481,6 +748,11 @@ private fun FolderGridCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -582,12 +854,20 @@ private fun ComicGridCard(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    val currentDisplay = (comic.lastReadPage + 1).coerceAtMost(comic.totalPages)
-                    Text(
-                        text = "$currentDisplay / ${comic.totalPages} págs.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (comic.totalPages > 0) {
+                        val currentDisplay = (comic.lastReadPage + 1).coerceAtMost(comic.totalPages)
+                        Text(
+                            text = "$currentDisplay / ${comic.totalPages} págs.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = "Toca para abrir",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -597,8 +877,10 @@ private fun ComicGridCard(
 @Composable
 private fun EmptyLibraryState(
     hasFolderSelected: Boolean,
+    canNavigateUp: Boolean,
     onSelectFolder: () -> Unit,
-    onRescan: () -> Unit
+    onRescan: () -> Unit,
+    onNavigateUp: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -617,8 +899,10 @@ private fun EmptyLibraryState(
                 tint = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = if (hasFolderSelected) {
-                    "No se encontraron archivos CBZ o CBR en la carpeta"
+                text = if (canNavigateUp) {
+                    "Esta carpeta está vacía"
+                } else if (hasFolderSelected) {
+                    "No se encontraron archivos CBZ, CBR, ZIP o RAR en la carpeta"
                 } else {
                     "Tu biblioteca está vacía"
                 },
@@ -626,36 +910,73 @@ private fun EmptyLibraryState(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (hasFolderSelected) {
+                text = if (canNavigateUp) {
+                    "Regresa al nivel anterior o elige otra carpeta."
+                } else if (hasFolderSelected) {
                     "Agrega cómics a la carpeta seleccionada o elige otra ubicación."
                 } else {
-                    "Selecciona la carpeta donde guardas tus cómics (.cbz o .cbr) para comenzar."
+                    "Selecciona la carpeta donde guardas tus cómics (.cbz, .cbr, .zip o .rar) para comenzar."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Button(onClick = onSelectFolder) {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                Text(if (hasFolderSelected) "Cambiar carpeta" else "Seleccionar carpeta")
-            }
-            if (hasFolderSelected) {
-                Button(onClick = onRescan) {
+            if (canNavigateUp) {
+                Button(onClick = onNavigateUp) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = Icons.Default.ArrowUpward,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Reescanear")
+                    Text("Subir nivel")
+                }
+            } else {
+                Button(onClick = onSelectFolder) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(if (hasFolderSelected) "Cambiar carpeta" else "Seleccionar carpeta")
+                }
+                if (hasFolderSelected) {
+                    Button(onClick = onRescan) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Reescanear")
+                    }
                 }
             }
         }
+    }
+}
+
+private fun takePersistableTreePermission(context: Context, uri: Uri) {
+    val contentResolver = context.contentResolver
+    try {
+        contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        Log.d("CBX_SCAN", "Permiso persistente READ otorgado para $uri")
+    } catch (e: Exception) {
+        Log.e("CBX_SCAN", "Error tomando permiso persistente READ para $uri", e)
+    }
+
+    try {
+        contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        Log.d("CBX_SCAN", "Permiso persistente READ | WRITE otorgado para $uri")
+    } catch (_: Exception) {
+        // Algunos proveedores solo otorgan lectura; READ ya fue tomado arriba
     }
 }

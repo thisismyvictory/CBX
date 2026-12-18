@@ -31,6 +31,9 @@ interface ComicDao {
     @Query("DELETE FROM comics WHERE uri NOT IN (:activeUris)")
     suspend fun deleteNotIn(activeUris: List<String>)
 
+    @Query("DELETE FROM comics WHERE uri IN (:uris)")
+    suspend fun deleteByUris(uris: List<String>)
+
     @Query("DELETE FROM comics")
     suspend fun deleteAll()
 }

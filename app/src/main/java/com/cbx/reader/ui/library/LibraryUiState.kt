@@ -3,6 +3,11 @@ package com.cbx.reader.ui.library
 import com.cbx.reader.data.archive.ExtractedComicItem
 import com.cbx.reader.domain.model.Comic
 
+enum class LibraryTab {
+    LIBRARY,
+    DIRECTORIES
+}
+
 data class LibraryFolder(
     val name: String,
     val fullRelativePath: String,
@@ -12,7 +17,9 @@ data class LibraryFolder(
 data class LibraryUiState(
     val rootFolderName: String = "Biblioteca",
     val currentPath: String = "",
+    val selectedTab: LibraryTab = LibraryTab.LIBRARY,
     val subfolders: List<LibraryFolder> = emptyList(),
+    val allDirectories: List<LibraryFolder> = emptyList(),
     val comics: List<Comic> = emptyList(),
     val totalComicsCount: Int = 0,
     val hasFolderSelected: Boolean = false,

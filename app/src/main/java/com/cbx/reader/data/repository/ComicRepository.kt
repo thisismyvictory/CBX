@@ -2,7 +2,7 @@ package com.cbx.reader.data.repository
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.cbx.reader.data.archive.ArchiveExtractor
 import com.cbx.reader.data.archive.ArchiveInspectionResult
@@ -20,9 +20,19 @@ import com.cbx.reader.domain.model.ReadingMode
 import com.cbx.reader.domain.model.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+data class DiscoveredFolder(
+    val name: String,
+    val parentRelativePath: String,
+    val fullRelativePath: String,
+    val uri: Uri
+)
 
 class ComicRepository(
     private val context: Context,
@@ -33,6 +43,9 @@ class ComicRepository(
     private val archiveInspector: ArchiveInspector,
     private val archiveExtractor: ArchiveExtractor
 ) {
+    private val _discoveredFolders = MutableStateFlow<List<DiscoveredFolder>>(emptyList())
+    val discoveredFolders: StateFlow<List<DiscoveredFolder>> = _discoveredFolders.asStateFlow()
+
     val comics: Flow<List<Comic>> = comicDao.observeAll().map { list ->
         list.map { it.toDomain() }
     }
@@ -45,6 +58,7 @@ class ComicRepository(
     val rootFolderName: Flow<String> = preferences.rootFolderName
     val readingMode: Flow<ReadingMode> = preferences.readingMode
     val themeMode: Flow<ThemeMode> = preferences.themeMode
+    val readerBrightness: Flow<Float> = preferences.readerBrightness
 
     fun observeComic(uri: Uri): Flow<Comic?> =
         comicDao.observeByUri(uri.toString()).map { it?.toDomain() }
@@ -55,6 +69,10 @@ class ComicRepository(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         preferences.saveThemeMode(mode)
+    }
+
+    suspend fun setReaderBrightness(brightness: Float) {
+        preferences.saveReaderBrightness(brightness)
     }
 
     suspend fun updateReadingProgress(uri: Uri, page: Int) {
@@ -135,81 +153,130 @@ class ComicRepository(
         val relativePath: String
     )
 
+    companion object {
+        private const val SCAN_TAG = "CBX_SCAN"
+        private val SUPPORTED_EXTENSIONS = setOf("cbz", "cbr", "zip", "rar")
+    }
+
+    suspend fun getSavedFolderUriOnce(): String? = preferences.getFolderUriOnce()
+
+    suspend fun getComicsCountOnce(): Int = withContext(Dispatchers.IO) {
+        comicDao.getAllOnce().size
+    }
+
     /**
-     * Scans the SAF directory tree at [treeUri] recursively using [DocumentsContract],
-     * extracts page counts for newly discovered CBZ/CBR/ZIP/RAR archives, preserves existing
-     * reading progress, and syncs Room.
+     * Scans the SAF directory tree at [treeUri] recursively using [DocumentFile.fromTreeUri]
+     * and [DocumentFile.listFiles], separating subfolders and CBZ/CBR/ZIP/RAR files,
+     * emitting discovered folders and syncing Room.
      */
     suspend fun scanFolder(treeUri: Uri): Int = withContext(Dispatchers.IO) {
-        val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
-        val rootName = rootDoc?.name?.takeIf { it.isNotBlank() } ?: "Comics"
-        preferences.saveFolderUri(treeUri.toString(), rootName)
+        try {
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
+            if (rootDoc == null || !rootDoc.exists() || !rootDoc.isDirectory) {
+                Log.e(SCAN_TAG, "Error escaneando: DocumentFile.fromTreeUri inválido para treeUri=$treeUri")
+                throw IllegalStateException("No se pudo acceder a la carpeta seleccionada.")
+            }
 
-        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val existingByUri = comicDao.getAllOnce().associateBy { it.uri }
+            val rootName = rootDoc.name?.takeIf { it.isNotBlank() } ?: "Comics"
+            preferences.saveFolderUri(treeUri.toString(), rootName)
 
-        val discoveredFiles = mutableListOf<DiscoveredComicFile>()
-        collectComicFilesFast(treeUri, rootDocId, "", discoveredFiles)
+            val discoveredFoldersList = mutableListOf<DiscoveredFolder>()
+            val discoveredFiles = mutableListOf<DiscoveredComicFile>()
 
-        val entities = discoveredFiles.mapNotNull { file ->
-            val name = file.name
-            val uriString = file.uri.toString()
-            val existing = existingByUri[uriString]
-            val lowerName = name.lowercase(Locale.ROOT)
-            val isGenericArchive = lowerName.endsWith(".zip") || lowerName.endsWith(".rar")
+            scanDocumentDirectoryRecursive(
+                treeUri = treeUri,
+                dirDoc = rootDoc,
+                currentRelativePath = "",
+                outFolders = discoveredFoldersList,
+                outFiles = discoveredFiles
+            )
 
-            var totalPages = existing?.totalPages ?: 0
-            var isBundle = existing?.isBundle ?: false
+            _discoveredFolders.value = discoveredFoldersList
+            Log.d(
+                SCAN_TAG,
+                "Resumen escaneo: subcarpetas=${discoveredFoldersList.size}, cómics=${discoveredFiles.size}"
+            )
 
-            if (existing == null || (totalPages <= 0 && !isBundle)) {
-                if (isGenericArchive) {
-                    when (val result = archiveInspector.inspect(file.uri, name)) {
-                        is ArchiveInspectionResult.SingleComic -> {
-                            totalPages = result.pageCount
-                            isBundle = false
-                        }
-                        is ArchiveInspectionResult.MultiComicBundle -> {
-                            totalPages = 0
-                            isBundle = true
-                        }
-                        ArchiveInspectionResult.EmptyOrUnsupported -> return@mapNotNull null
-                    }
+            val existingByUri = comicDao.getAllOnce().associateBy { it.uri }
+
+            // Fase 1: guardar y emitir inmediatamente para mostrar carpetas y cómics sin esperar inspección pesada
+            val initialEntities = discoveredFiles.map { file ->
+                val name = file.name
+                val uriString = file.uri.toString()
+                val existing = existingByUri[uriString]
+                val totalPages = existing?.totalPages ?: 0
+                val isBundle = existing?.isBundle ?: false
+                val title = name.substringBeforeLast('.').ifBlank { name }
+                val clampedPage = if (totalPages > 0) {
+                    existing?.lastReadPage?.coerceIn(0, totalPages - 1) ?: 0
                 } else {
-                    totalPages = readerFactory.create(file.uri, name)?.use { reader ->
-                        reader.getPageCount()
-                    } ?: 0
-                    if (totalPages <= 0) return@mapNotNull null
+                    0
+                }
+                ComicEntity(
+                    uri = uriString,
+                    title = title,
+                    fileName = name,
+                    folderUri = treeUri.toString(),
+                    relativePath = file.relativePath,
+                    totalPages = totalPages,
+                    lastReadPage = clampedPage,
+                    lastReadTimestamp = existing?.lastReadTimestamp ?: 0L,
+                    isBundle = isBundle
+                )
+            }
+
+            if (initialEntities.isEmpty()) {
+                comicDao.deleteAll()
+            } else {
+                comicDao.upsertAll(initialEntities)
+                val activeUris = initialEntities.mapTo(HashSet(initialEntities.size)) { it.uri }
+                val staleUris = existingByUri.keys.filter { it !in activeUris }
+                staleUris.chunked(500).forEach { chunk ->
+                    comicDao.deleteByUris(chunk)
                 }
             }
 
-            val title = name.substringBeforeLast('.').ifBlank { name }
-            val clampedPage = if (totalPages > 0) {
-                existing?.lastReadPage?.coerceIn(0, totalPages - 1) ?: 0
-            } else {
-                0
+            // Fase 2: calcular páginas y detectar colecciones en archivos nuevos sin descartar ninguno si falla
+            val updatedEntities = initialEntities.mapNotNull { entity ->
+                val needsInspection = entity.totalPages <= 0 && !entity.isBundle
+                if (!needsInspection) return@mapNotNull null
+
+                val fileUri = Uri.parse(entity.uri)
+                val ext = entity.fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                val isGenericArchive = ext == "zip" || ext == "rar"
+
+                try {
+                    if (isGenericArchive) {
+                        when (val result = archiveInspector.inspect(fileUri, entity.fileName)) {
+                            is ArchiveInspectionResult.SingleComic -> {
+                                entity.copy(totalPages = result.pageCount, isBundle = false)
+                            }
+                            is ArchiveInspectionResult.MultiComicBundle -> {
+                                entity.copy(totalPages = 0, isBundle = true)
+                            }
+                            ArchiveInspectionResult.EmptyOrUnsupported -> null
+                        }
+                    } else {
+                        val pages = readerFactory.create(fileUri, entity.fileName)?.use { reader ->
+                            reader.getPageCount()
+                        } ?: 0
+                        if (pages > 0) entity.copy(totalPages = pages) else null
+                    }
+                } catch (e: Exception) {
+                    Log.e(SCAN_TAG, "Error escaneando archivo ${entity.fileName}", e)
+                    null
+                }
             }
 
-            ComicEntity(
-                uri = uriString,
-                title = title,
-                fileName = name,
-                folderUri = treeUri.toString(),
-                relativePath = file.relativePath,
-                totalPages = totalPages,
-                lastReadPage = clampedPage,
-                lastReadTimestamp = existing?.lastReadTimestamp ?: 0L,
-                isBundle = isBundle
-            )
-        }
+            if (updatedEntities.isNotEmpty()) {
+                comicDao.upsertAll(updatedEntities)
+            }
 
-        if (entities.isEmpty()) {
-            comicDao.deleteAll()
-        } else {
-            comicDao.upsertAll(entities)
-            comicDao.deleteNotIn(entities.map { it.uri })
+            initialEntities.size
+        } catch (e: Exception) {
+            Log.e(SCAN_TAG, "Error escaneando", e)
+            throw e
         }
-
-        entities.size
     }
 
     suspend fun rescanCurrentFolder(): Int {
@@ -227,48 +294,66 @@ class ComicRepository(
         return if (parentDir.isBlank()) "/" else "$parentDir/"
     }
 
-    private fun collectComicFilesFast(
+    private fun scanDocumentDirectoryRecursive(
         treeUri: Uri,
-        parentDocId: String,
+        dirDoc: DocumentFile,
         currentRelativePath: String,
-        out: MutableList<DiscoveredComicFile>
+        outFolders: MutableList<DiscoveredFolder>,
+        outFiles: MutableList<DiscoveredComicFile>
     ) {
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
-        val projection = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE
-        )
+        val files = try {
+            dirDoc.listFiles()
+        } catch (e: Exception) {
+            Log.e(SCAN_TAG, "Error escaneando", e)
+            return
+        }
 
-        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        Log.d(SCAN_TAG, "treeUri=$treeUri | items=${files.size}")
 
-            while (cursor.moveToNext()) {
-                val docId = cursor.getString(idCol) ?: continue
-                val name = cursor.getString(nameCol) ?: continue
-                val mime = cursor.getString(mimeCol) ?: ""
+        for (file in files) {
+            val fileName = file.name
+            val isDir = file.isDirectory
+            Log.d(SCAN_TAG, "name=$fileName | isDirectory=$isDir | isFile=${file.isFile} | uri=${file.uri}")
 
-                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    if (!name.startsWith(".")) {
-                        val nextPath = if (currentRelativePath.isEmpty()) name else "$currentRelativePath/$name"
-                        collectComicFilesFast(treeUri, docId, nextPath, out)
-                    }
+            if (fileName.isNullOrBlank()) {
+                continue
+            }
+
+            if (isDir) {
+                if (fileName.startsWith(".")) {
+                    Log.d(SCAN_TAG, "Carpeta oculta omitida: $fileName")
+                    continue
+                }
+                val nextPath = if (currentRelativePath.isEmpty()) {
+                    fileName
                 } else {
-                    val lower = name.lowercase(Locale.ROOT)
-                    if (lower.endsWith(".cbz") || lower.endsWith(".cbr") ||
-                        lower.endsWith(".zip") || lower.endsWith(".rar")
-                    ) {
-                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                        out.add(
-                            DiscoveredComicFile(
-                                uri = docUri,
-                                name = name,
-                                relativePath = currentRelativePath
-                            )
+                    "$currentRelativePath/$fileName"
+                }
+                outFolders.add(
+                    DiscoveredFolder(
+                        name = fileName,
+                        parentRelativePath = currentRelativePath,
+                        fullRelativePath = nextPath,
+                        uri = file.uri
+                    )
+                )
+                scanDocumentDirectoryRecursive(
+                    treeUri = treeUri,
+                    dirDoc = file,
+                    currentRelativePath = nextPath,
+                    outFolders = outFolders,
+                    outFiles = outFiles
+                )
+            } else {
+                val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (extension in SUPPORTED_EXTENSIONS) {
+                    outFiles.add(
+                        DiscoveredComicFile(
+                            uri = file.uri,
+                            name = fileName,
+                            relativePath = currentRelativePath
                         )
-                    }
+                    )
                 }
             }
         }

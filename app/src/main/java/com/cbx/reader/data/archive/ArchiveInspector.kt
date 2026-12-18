@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
@@ -81,22 +83,32 @@ class ArchiveInspector(
         }
 
     private fun listZipEntries(uri: Uri): List<String> {
+        val charsets = listOf(StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1)
+        for (charset in charsets) {
+            try {
+                return readZipEntryNames(uri, charset)
+            } catch (_: IllegalArgumentException) {
+                // Retry with ISO-8859-1 for legacy CP437/non-UTF8 zip headers
+            } catch (_: Exception) {
+                return emptyList()
+            }
+        }
+        return emptyList()
+    }
+
+    private fun readZipEntryNames(uri: Uri, charset: Charset): List<String> {
         val names = mutableListOf<String>()
-        try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(input.buffered()).use { zip ->
-                    var entry = zip.nextEntry
-                    while (entry != null) {
-                        if (!entry.isDirectory) {
-                            names.add(entry.name)
-                        }
-                        zip.closeEntry()
-                        entry = zip.nextEntry
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            ZipInputStream(input.buffered(), charset).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        names.add(entry.name)
                     }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
                 }
             }
-        } catch (_: Exception) {
-            return emptyList()
         }
         return names
     }

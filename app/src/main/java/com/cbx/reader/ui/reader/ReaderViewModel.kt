@@ -30,12 +30,21 @@ class ReaderViewModel(
     init {
         loadComic()
         observeReadingMode()
+        observeReaderBrightness()
     }
 
     private fun observeReadingMode() {
         viewModelScope.launch {
             repository.readingMode.collect { mode ->
                 _uiState.update { it.copy(readingMode = mode) }
+            }
+        }
+    }
+
+    private fun observeReaderBrightness() {
+        viewModelScope.launch {
+            repository.readerBrightness.collect { brightness ->
+                _uiState.update { it.copy(readerBrightness = brightness) }
             }
         }
     }
@@ -125,7 +134,13 @@ class ReaderViewModel(
     }
 
     fun toggleHud() {
-        _uiState.update { it.copy(isHudVisible = !it.isHudVisible) }
+        _uiState.update {
+            val nextVisible = !it.isHudVisible
+            it.copy(
+                isHudVisible = nextVisible,
+                isBrightnessPanelVisible = if (nextVisible) it.isBrightnessPanelVisible else false
+            )
+        }
     }
 
     fun toggleReadingMode() {
@@ -135,6 +150,40 @@ class ReaderViewModel(
         }
         viewModelScope.launch {
             repository.setReadingMode(next)
+        }
+    }
+
+    fun cycleOrientation() {
+        _uiState.update { state ->
+            val next = when (state.orientationMode) {
+                ReaderOrientationMode.AUTO -> ReaderOrientationMode.PORTRAIT
+                ReaderOrientationMode.PORTRAIT -> ReaderOrientationMode.LANDSCAPE
+                ReaderOrientationMode.LANDSCAPE -> ReaderOrientationMode.AUTO
+            }
+            state.copy(orientationMode = next)
+        }
+    }
+
+    fun toggleBrightnessPanel() {
+        _uiState.update { state ->
+            state.copy(isBrightnessPanelVisible = !state.isBrightnessPanelVisible)
+        }
+    }
+
+    fun dismissBrightnessPanel() {
+        _uiState.update { it.copy(isBrightnessPanelVisible = false) }
+    }
+
+    fun previewReaderBrightness(brightness: Float) {
+        val sanitized = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
+        _uiState.update { it.copy(readerBrightness = sanitized) }
+    }
+
+    fun setReaderBrightness(brightness: Float) {
+        val sanitized = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
+        _uiState.update { it.copy(readerBrightness = sanitized) }
+        viewModelScope.launch {
+            repository.setReaderBrightness(sanitized)
         }
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.cbx.reader.domain.model.ReadingMode
@@ -22,6 +23,7 @@ class UserPreferencesRepository(
         val ROOT_FOLDER_NAME = stringPreferencesKey("root_folder_name")
         val READING_MODE = stringPreferencesKey("reading_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val READER_BRIGHTNESS = floatPreferencesKey("reader_brightness")
     }
 
     val folderUri: Flow<String?> = context.dataStore.data.map { prefs ->
@@ -42,6 +44,10 @@ class UserPreferencesRepository(
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
     }
 
+    val readerBrightness: Flow<Float> = context.dataStore.data.map { prefs ->
+        prefs[Keys.READER_BRIGHTNESS] ?: -1f
+    }
+
     suspend fun getFolderUriOnce(): String? = folderUri.first()
 
     suspend fun saveFolderUri(uri: String, rootName: String) {
@@ -60,6 +66,13 @@ class UserPreferencesRepository(
     suspend fun saveThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun saveReaderBrightness(brightness: Float) {
+        val sanitized = if (brightness < 0f) -1f else brightness.coerceIn(0.05f, 1.0f)
+        context.dataStore.edit { prefs ->
+            prefs[Keys.READER_BRIGHTNESS] = sanitized
         }
     }
 }

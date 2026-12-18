@@ -1,38 +1,58 @@
 package com.cbx.reader.ui.reader
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ScreenLockLandscape
+import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewDay
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +84,36 @@ fun ReaderScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.orientationMode, activity) {
+        activity?.requestedOrientation = when (uiState.orientationMode) {
+            ReaderOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ReaderOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ReaderOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+    }
+
+    LaunchedEffect(uiState.readerBrightness, activity) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val layoutParams = window.attributes
+        layoutParams.screenBrightness = uiState.readerBrightness
+        window.attributes = layoutParams
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            if (activity != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                val window = activity.window
+                val layoutParams = window.attributes
+                layoutParams.screenBrightness = -1f
+                window.attributes = layoutParams
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -178,53 +229,103 @@ fun ReaderScreen(
                     }
                 }
 
-                // Top HUD bar
-                AnimatedVisibility(
-                    visible = uiState.isHudVisible,
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
-                    modifier = Modifier.align(Alignment.TopCenter)
+                // Top HUD bar + floating brightness control
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
                 ) {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = uiState.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = onBackClick) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Volver"
+                    AnimatedVisibility(
+                        visible = uiState.isHudVisible,
+                        enter = fadeIn() + slideInVertically { -it },
+                        exit = fadeOut() + slideOutVertically { -it }
+                    ) {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = uiState.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { viewModel.toggleReadingMode() }) {
-                                Icon(
-                                    imageVector = if (uiState.readingMode == ReadingMode.HORIZONTAL) {
-                                        Icons.Default.ViewDay
-                                    } else {
-                                        Icons.Default.SwapHoriz
-                                    },
-                                    contentDescription = if (uiState.readingMode == ReadingMode.HORIZONTAL) {
-                                        "Cambiar a modo Webtoon"
-                                    } else {
-                                        "Cambiar a modo horizontal"
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = onBackClick) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Volver"
+                                    )
+                                }
+                            },
+                            actions = {
+                                IconButton(onClick = { viewModel.cycleOrientation() }) {
+                                    val (orientationIcon, orientationDesc) = when (uiState.orientationMode) {
+                                        ReaderOrientationMode.AUTO -> {
+                                            Icons.Default.ScreenRotation to "Orientación automática"
+                                        }
+                                        ReaderOrientationMode.PORTRAIT -> {
+                                            Icons.Default.ScreenLockPortrait to "Orientación vertical"
+                                        }
+                                        ReaderOrientationMode.LANDSCAPE -> {
+                                            Icons.Default.ScreenLockLandscape to "Orientación horizontal"
+                                        }
                                     }
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Black.copy(alpha = 0.80f),
-                            titleContentColor = Color.White,
-                            navigationIconContentColor = Color.White,
-                            actionIconContentColor = Color.White
-                        ),
-                        modifier = Modifier.statusBarsPadding()
-                    )
+                                    Icon(
+                                        imageVector = orientationIcon,
+                                        contentDescription = orientationDesc
+                                    )
+                                }
+
+                                IconButton(onClick = { viewModel.toggleBrightnessPanel() }) {
+                                    Icon(
+                                        imageVector = Icons.Default.WbSunny,
+                                        contentDescription = "Brillo del lector",
+                                        tint = if (uiState.isBrightnessPanelVisible || uiState.readerBrightness >= 0f) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.White
+                                        }
+                                    )
+                                }
+
+                                IconButton(onClick = { viewModel.toggleReadingMode() }) {
+                                    Icon(
+                                        imageVector = if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                            Icons.Default.ViewDay
+                                        } else {
+                                            Icons.Default.SwapHoriz
+                                        },
+                                        contentDescription = if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                            "Cambiar a modo Webtoon"
+                                        } else {
+                                            "Cambiar a modo horizontal"
+                                        }
+                                    )
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Black.copy(alpha = 0.80f),
+                                titleContentColor = Color.White,
+                                navigationIconContentColor = Color.White,
+                                actionIconContentColor = Color.White
+                            ),
+                            modifier = Modifier.statusBarsPadding()
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = uiState.isHudVisible && uiState.isBrightnessPanelVisible,
+                        enter = fadeIn() + slideInVertically { -it / 2 },
+                        exit = fadeOut() + slideOutVertically { -it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        ReaderBrightnessPanel(
+                            brightness = uiState.readerBrightness,
+                            onBrightnessPreview = { value -> viewModel.previewReaderBrightness(value) },
+                            onBrightnessCommit = { value -> viewModel.setReaderBrightness(value) }
+                        )
+                    }
                 }
 
                 // Bottom HUD bar with page slider
@@ -301,4 +402,115 @@ private fun ReaderBottomBar(
             )
         }
     }
+}
+
+@Composable
+private fun ReaderBrightnessPanel(
+    brightness: Float,
+    onBrightnessPreview: (Float) -> Unit,
+    onBrightnessCommit: (Float) -> Unit
+) {
+    val isAuto = brightness < 0f
+    var sliderValue by remember(brightness) {
+        mutableFloatStateOf(if (isAuto) 0.5f else brightness.coerceIn(0.05f, 1.0f))
+    }
+    var isDragging by remember { mutableStateOf(false) }
+
+    val activeValue = if (isDragging) {
+        sliderValue
+    } else if (isAuto) {
+        0.5f
+    } else {
+        brightness.coerceIn(0.05f, 1.0f)
+    }
+    val valueLabel = if (!isDragging && isAuto) "Auto" else "${(activeValue * 100).roundToInt()}%"
+
+    Surface(
+        color = Color.Black.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 8.dp,
+        modifier = Modifier.widthIn(min = 240.dp, max = 320.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.WbSunny,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Brillo: $valueLabel",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        isDragging = false
+                        onBrightnessCommit(-1f)
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isAuto) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isAuto) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        } else {
+                            Color.Transparent
+                        },
+                        contentColor = if (isAuto) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.White
+                        }
+                    )
+                ) {
+                    Text(
+                        text = "Auto",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            Slider(
+                value = activeValue,
+                onValueChange = { value ->
+                    isDragging = true
+                    sliderValue = value
+                    onBrightnessPreview(value)
+                },
+                onValueChangeFinished = {
+                    val target = sliderValue.coerceIn(0.05f, 1.0f)
+                    isDragging = false
+                    onBrightnessCommit(target)
+                },
+                valueRange = 0.05f..1.0f,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
