@@ -1,39 +1,57 @@
 package com.cbx.reader.ui.reader
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.cbx.reader.data.coil.ComicPageRequest
+import com.cbx.reader.ui.theme.CbxSpacing
 
 /**
  * Displays a single comic page with pinch-to-zoom, double-tap zoom, pan when zoomed,
- * and center single-tap to toggle the reader HUD.
+ * center single-tap to toggle the reader HUD, and per-page loading/error states.
  * Single-finger swipes pass through to the parent pager/list when not zoomed.
  */
 @Composable
@@ -48,6 +66,16 @@ fun ZoomableComicPage(
     var scale by remember(request.comicUri, request.pageIndex) { mutableFloatStateOf(1f) }
     var offset by remember(request.comicUri, request.pageIndex) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var retryAttempt by remember(request.comicUri, request.pageIndex) { mutableIntStateOf(0) }
+
+    val isWebtoon = contentScale == ContentScale.FillWidth
+    val placeholderModifier = if (isWebtoon) {
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 320.dp)
+    } else {
+        Modifier.fillMaxSize()
+    }
 
     LaunchedEffect(scale) {
         onZoomChanged(scale > 1.01f)
@@ -124,24 +152,63 @@ fun ZoomableComicPage(
             },
         contentAlignment = Alignment.Center
     ) {
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
+        val imageModel = remember(request, retryAttempt) {
+            ImageRequest.Builder(context)
                 .data(request)
+                .setParameter("cbx_retry", retryAttempt)
                 .precision(Precision.INEXACT)
-                .build(),
+                .build()
+        }
+
+        SubcomposeAsyncImage(
+            model = imageModel,
             contentDescription = "Página ${request.pageIndex + 1}",
             contentScale = contentScale,
             loading = {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = placeholderModifier,
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
                 }
             },
+            error = {
+                Box(
+                    modifier = placeholderModifier.padding(CbxSpacing.lg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(CbxSpacing.md)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BrokenImage,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "No se pudo cargar la página ${request.pageIndex + 1}",
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        OutlinedButton(
+                            onClick = { retryAttempt++ },
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text("Reintentar")
+                        }
+                    }
+                }
+            },
             modifier = Modifier
                 .then(
-                    if (contentScale == ContentScale.FillWidth) {
+                    if (isWebtoon) {
                         Modifier.fillMaxWidth()
                     } else {
                         Modifier.fillMaxSize()

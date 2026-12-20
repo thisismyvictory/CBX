@@ -1,13 +1,16 @@
 package com.cbx.reader.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 private val DefaultDarkColorScheme = darkColorScheme(
     primary = CbxPrimary,
@@ -22,7 +25,25 @@ private val DefaultDarkColorScheme = darkColorScheme(
     outline = CbxOutline
 )
 
-private val DefaultLightColorScheme = lightColorScheme()
+private val DefaultLightColorScheme = lightColorScheme(
+    primary = CbxLightPrimary,
+    onPrimary = CbxLightOnPrimary,
+    secondary = CbxLightSecondary,
+    onSecondary = CbxLightOnSecondary,
+    background = CbxLightBackground,
+    surface = CbxLightSurface,
+    surfaceVariant = CbxLightSurfaceVariant,
+    onBackground = CbxLightOnSurface,
+    onSurface = CbxLightOnSurface,
+    onSurfaceVariant = CbxLightOnSurfaceVariant,
+    outline = CbxLightOutline
+)
+
+val CbxShapes = Shapes(
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp)
+)
 
 @Composable
 fun CbxTheme(
@@ -42,6 +63,7 @@ fun CbxTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = CbxTypography,
+        shapes = CbxShapes,
         content = content
     )
 }
