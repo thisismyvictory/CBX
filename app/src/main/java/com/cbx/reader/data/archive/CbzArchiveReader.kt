@@ -15,8 +15,8 @@ import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
- * Reads CBZ (ZIP) comic archives using [ZipFile] over a locally cached file
- * for fast O(1) random-access page extraction.
+ * Reads CBZ (ZIP) comic archives by keeping a cached [ZipFile] open over a locally
+ * cached archive file for fast O(1) random-access page extraction.
  */
 class CbzArchiveReader(
     private val context: Context,
@@ -30,12 +30,29 @@ class CbzArchiveReader(
 
     private val mutex = Mutex()
     private var cachedPages: List<ComicPageInfo>? = null
+    private var cachedLocalFile: File? = null
+    private var openZipFile: ZipFile? = null
     private var workingCharset: Charset = StandardCharsets.UTF_8
+
+    private suspend fun ensureLocalFile(): File? {
+        cachedLocalFile?.takeIf { it.exists() && it.length() > 0L }?.let { return it }
+        val file = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbz")
+        cachedLocalFile = file
+        return file
+    }
+
+    private fun ensureOpenZipFile(localFile: File, charset: Charset): ZipFile {
+        openZipFile?.let { return it }
+        val zip = ZipFile(localFile, charset)
+        openZipFile = zip
+        return zip
+    }
 
     override suspend fun getPages(): List<ComicPageInfo> = mutex.withLock {
         cachedPages?.let { return it }
         return withContext(Dispatchers.IO) {
-            val localFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbz")
+            val startMs = System.currentTimeMillis()
+            val localFile = ensureLocalFile()
             if (localFile == null) {
                 Log.e(TAG, "No se pudo obtener archivo local para CBZ: $uri")
                 return@withContext emptyList()
@@ -46,15 +63,27 @@ class CbzArchiveReader(
 
             for (charset in charsets) {
                 try {
-                    names = readPageNames(localFile, charset)
+                    val zip = ensureOpenZipFile(localFile, charset)
+                    val entryNames = mutableListOf<String>()
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (!entry.isDirectory && isValidComicImageEntry(entry.name)) {
+                            entryNames.add(entry.name)
+                        }
+                    }
+                    names = entryNames
                     workingCharset = charset
                     break
                 } catch (e: IllegalArgumentException) {
+                    closeZipQuietly()
                     Log.w(TAG, "Charset ${charset.name()} falló en ZipFile $uri: ${e.message}")
                 } catch (e: ZipException) {
+                    closeZipQuietly()
                     Log.e(TAG, "Archivo CBZ/ZIP corrupto o inválido $uri", e)
                     throw CorruptArchiveException("El archivo CBZ/ZIP está dañado o no es válido.")
                 } catch (e: Exception) {
+                    closeZipQuietly()
                     Log.e(TAG, "Error abriendo CBZ con ZipFile $uri", e)
                     return@withContext emptyList()
                 }
@@ -64,34 +93,26 @@ class CbzArchiveReader(
                 .sortedWith(NaturalOrderComparator)
                 .mapIndexed { index, name -> ComicPageInfo(index = index, entryName = name) }
             cachedPages = sorted
+            val elapsed = System.currentTimeMillis() - startMs
+            Log.d(
+                TAG,
+                "open+list .cbz (${localFile.length() / 1024} KB, ${sorted.size} págs.) en ${elapsed}ms"
+            )
             sorted
         }
-    }
-
-    private fun readPageNames(file: File, charset: Charset): List<String> {
-        val names = mutableListOf<String>()
-        ZipFile(file, charset).use { zipFile ->
-            val entries = zipFile.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                if (!entry.isDirectory && isValidComicImageEntry(entry.name)) {
-                    names.add(entry.name)
-                }
-            }
-        }
-        return names
     }
 
     override suspend fun extractPageToFile(pageIndex: Int, destinationFile: File): Boolean {
         val pages = getPages()
         val targetEntry = pages.getOrNull(pageIndex)?.entryName ?: return false
 
-        return withContext(Dispatchers.IO) {
-            val localFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbz")
-                ?: return@withContext false
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val startMs = System.currentTimeMillis()
+                val localFile = ensureLocalFile() ?: return@withContext false
 
-            try {
-                ZipFile(localFile, workingCharset).use { zipFile ->
+                try {
+                    val zipFile = ensureOpenZipFile(localFile, workingCharset)
                     val entry = zipFile.getEntry(targetEntry)
                     if (entry == null) {
                         Log.e(TAG, "Entrada no encontrada en ZipFile ($targetEntry) para $uri")
@@ -100,7 +121,7 @@ class CbzArchiveReader(
                     destinationFile.parentFile?.mkdirs()
                     zipFile.getInputStream(entry).use { input ->
                         FileOutputStream(destinationFile).use { output ->
-                            val buffer = ByteArray(16 * 1024)
+                            val buffer = ByteArray(32 * 1024)
                             var copied = 0L
                             while (true) {
                                 val read = input.read(buffer)
@@ -113,16 +134,32 @@ class CbzArchiveReader(
                             }
                         }
                     }
+                    val elapsed = System.currentTimeMillis() - startMs
+                    Log.d(
+                        TAG,
+                        "extract .cbz pág=$pageIndex (${destinationFile.length() / 1024} KB) en ${elapsed}ms"
+                    )
                     true
+                } catch (e: Exception) {
+                    closeZipQuietly()
+                    Log.e(TAG, "Error extrayendo página $pageIndex ($targetEntry) de $uri", e)
+                    false
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error extrayendo página $pageIndex ($targetEntry) de $uri", e)
-                false
             }
         }
     }
 
+    private fun closeZipQuietly() {
+        try {
+            openZipFile?.close()
+        } catch (_: Exception) {
+        }
+        openZipFile = null
+    }
+
     override fun close() {
+        closeZipQuietly()
         cachedPages = null
+        cachedLocalFile = null
     }
 }

@@ -12,6 +12,7 @@ import com.cbx.reader.data.archive.UnsupportedRar5Exception
 import com.cbx.reader.data.repository.ComicRepository
 import com.cbx.reader.domain.model.ReadingMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,13 +25,15 @@ class ReaderViewModel(
     private val comicUri: Uri,
     private val repository: ComicRepository,
     private val readerFactory: ComicArchiveReaderFactory,
-    private val onReaderClosed: () -> Unit = {}
+    private val onReaderClosed: () -> Unit = {},
+    private val onPrefetchPages: (Uri, String, List<Int>, ReadingMode) -> Unit = { _, _, _, _ -> }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         ReaderUiState(comicUri = comicUri)
     )
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
+    private var prefetchJob: Job? = null
 
     init {
         loadComic()
@@ -56,6 +59,7 @@ class ReaderViewModel(
 
     private fun loadComic() {
         viewModelScope.launch {
+            val openStartMs = System.currentTimeMillis()
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 val savedComic = repository.observeComic(comicUri).firstOrNull()
@@ -76,9 +80,7 @@ class ReaderViewModel(
                 var totalPages = savedComic?.totalPages ?: historyItem?.totalPages ?: 0
                 if (totalPages <= 0) {
                     totalPages = withContext(Dispatchers.IO) {
-                        readerFactory.create(comicUri, fileName.ifBlank { null })?.use { reader ->
-                            reader.getPageCount()
-                        } ?: 0
+                        readerFactory.getOrCreateCached(comicUri, fileName.ifBlank { null })?.getPageCount() ?: 0
                     }
                     if (totalPages > 0) {
                         repository.updateTotalPages(comicUri, totalPages)
@@ -116,6 +118,11 @@ class ReaderViewModel(
                         isLoading = false
                     )
                 }
+                Log.d(
+                    "CBX_READER",
+                    "Comic abierto ($fileName, $totalPages págs., inicio=$initialPage) en ${System.currentTimeMillis() - openStartMs}ms"
+                )
+                schedulePrefetch(initialPage)
             } catch (e: UnsupportedRar5Exception) {
                 Log.e("CBX_READER", "Error abriendo $comicUri (RAR5 no soportado)", e)
                 _uiState.update {
@@ -163,8 +170,25 @@ class ReaderViewModel(
         if (_uiState.value.currentPage == clamped) return
 
         _uiState.update { it.copy(currentPage = clamped) }
+        schedulePrefetch(clamped)
         viewModelScope.launch {
             repository.updateReadingProgress(comicUri, clamped)
+        }
+    }
+
+    private fun schedulePrefetch(currentPage: Int) {
+        val state = _uiState.value
+        val total = state.totalPages
+        if (total <= 1) return
+
+        val targets = listOf(currentPage + 1, currentPage + 2, currentPage - 1)
+            .filter { it in 0 until total }
+            .distinct()
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            onPrefetchPages(comicUri, state.fileName, targets, state.readingMode)
         }
     }
 
@@ -223,6 +247,7 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
+        prefetchJob?.cancel()
         super.onCleared()
         onReaderClosed()
     }
@@ -231,11 +256,18 @@ class ReaderViewModel(
         private val comicUri: Uri,
         private val repository: ComicRepository,
         private val readerFactory: ComicArchiveReaderFactory,
-        private val onReaderClosed: () -> Unit = {}
+        private val onReaderClosed: () -> Unit = {},
+        private val onPrefetchPages: (Uri, String, List<Int>, ReadingMode) -> Unit = { _, _, _, _ -> }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ReaderViewModel(comicUri, repository, readerFactory, onReaderClosed) as T
+            return ReaderViewModel(
+                comicUri = comicUri,
+                repository = repository,
+                readerFactory = readerFactory,
+                onReaderClosed = onReaderClosed,
+                onPrefetchPages = onPrefetchPages
+            ) as T
         }
     }
 }

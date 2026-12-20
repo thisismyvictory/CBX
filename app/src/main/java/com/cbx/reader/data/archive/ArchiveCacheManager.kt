@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Caches remote/SAF comic archives into [Context.getCacheDir]/archive_cache so
@@ -23,7 +24,10 @@ object ArchiveCacheManager {
     private const val MAX_PAGES_BYTES = 300L * 1024L * 1024L
     private const val MAX_THUMBNAILS_BYTES = 100L * 1024L * 1024L
     private const val MAX_TEMP_EXTRACTED_BYTES = 300L * 1024L * 1024L
-    private val copyMutex = Mutex()
+    private val keyMutexes = ConcurrentHashMap<String, Mutex>()
+
+    private fun mutexFor(key: String): Mutex =
+        keyMutexes.getOrPut(key) { Mutex() }
 
     suspend fun getLocalArchiveFile(context: Context, uri: Uri, extensionHint: String): File? {
         if (uri.scheme == "file") {
@@ -36,17 +40,25 @@ object ArchiveCacheManager {
             }
         }
 
-        return copyMutex.withLock {
+        val key = sha256Short(uri.toString())
+        val cacheDir = File(context.cacheDir, CACHE_DIR_NAME)
+        val targetFile = File(cacheDir, "$key.$extensionHint")
+
+        // Fast path: avoid locking and I/O overhead when archive is already cached
+        if (targetFile.exists() && targetFile.length() > 0L) {
+            return targetFile
+        }
+
+        return mutexFor(key).withLock {
             withContext(Dispatchers.IO) {
-                val cacheDir = File(context.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
-                val key = sha256Short(uri.toString())
-                val targetFile = File(cacheDir, "$key.$extensionHint")
+                cacheDir.mkdirs()
 
                 if (targetFile.exists() && targetFile.length() > 0L) {
                     targetFile.setLastModified(System.currentTimeMillis())
                     return@withContext targetFile
                 }
 
+                val startMs = System.currentTimeMillis()
                 val tempFile = File(cacheDir, "$key.$extensionHint.tmp")
                 try {
                     val input = context.contentResolver.openInputStream(uri)
@@ -56,7 +68,7 @@ object ArchiveCacheManager {
                     }
                     input.use { stream ->
                         FileOutputStream(tempFile).use { output ->
-                            stream.copyTo(output, bufferSize = 32 * 1024)
+                            stream.copyTo(output, bufferSize = 64 * 1024)
                         }
                     }
                     if (!tempFile.exists() || tempFile.length() == 0L) {
@@ -66,6 +78,8 @@ object ArchiveCacheManager {
                     }
                     if (targetFile.exists()) targetFile.delete()
                     tempFile.renameTo(targetFile)
+                    val elapsed = System.currentTimeMillis() - startMs
+                    Log.d(TAG, "Cache copy .$extensionHint (${targetFile.length() / 1024} KB) en ${elapsed}ms: $uri")
                     trimCacheIfNeeded(cacheDir, keepFile = targetFile)
                     targetFile
                 } catch (e: Exception) {

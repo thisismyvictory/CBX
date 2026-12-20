@@ -165,7 +165,10 @@ fun CbxNavGraph() {
                             comicUri = comicUri,
                             repository = app.comicRepository,
                             readerFactory = app.readerFactory,
-                            onReaderClosed = { app.pruneComicPagesAsync() }
+                            onReaderClosed = { app.pruneComicPagesAsync() },
+                            onPrefetchPages = { uri, fileName, pages, mode ->
+                                app.prefetchComicPages(uri, fileName, pages, mode)
+                            }
                         )
                     )
                     ReaderScreen(

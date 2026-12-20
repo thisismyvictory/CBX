@@ -1,5 +1,6 @@
 package com.cbx.reader.ui.reader
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,7 +40,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -154,13 +157,44 @@ fun ZoomableComicPage(
             },
         contentAlignment = Alignment.Center
     ) {
-        val imageModel = remember(request, retryAttempt, isWebtoon) {
+        val configuration = LocalConfiguration.current
+        val density = LocalDensity.current
+        val targetWidthPx = remember(configuration.screenWidthDp, density.density) {
+            with(density) { configuration.screenWidthDp.dp.roundToPx() }.coerceIn(480, 1600)
+        }
+        val targetHeightPx = remember(configuration.screenHeightDp, targetWidthPx, density.density, isWebtoon) {
+            val screenH = with(density) { configuration.screenHeightDp.dp.roundToPx() }.coerceIn(720, 2560)
+            if (isWebtoon) (targetWidthPx * 3).coerceAtMost(3200) else screenH
+        }
+
+        val imageModel = remember(request, retryAttempt, isWebtoon, targetWidthPx, targetHeightPx) {
+            var loadStartMs = 0L
             ImageRequest.Builder(context)
                 .data(request)
-                .size(2048, 4096)
+                .size(targetWidthPx, targetHeightPx)
                 .allowHardware(!isWebtoon)
                 .setParameter("cbx_retry", retryAttempt)
                 .precision(Precision.INEXACT)
+                .listener(
+                    onStart = {
+                        loadStartMs = System.currentTimeMillis()
+                        Log.d("CBX_READER", "Coil start pág=${request.pageIndex} (${targetWidthPx}x${targetHeightPx})")
+                    },
+                    onSuccess = { _, result ->
+                        val elapsed = System.currentTimeMillis() - loadStartMs
+                        Log.d(
+                            "CBX_READER",
+                            "Coil ok pág=${request.pageIndex} source=${result.dataSource} en ${elapsed}ms"
+                        )
+                    },
+                    onError = { _, result ->
+                        val elapsed = System.currentTimeMillis() - loadStartMs
+                        Log.e(
+                            "CBX_READER",
+                            "Coil error pág=${request.pageIndex} en ${elapsed}ms: ${result.throwable.message}"
+                        )
+                    }
+                )
                 .build()
         }
 
