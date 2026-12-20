@@ -44,10 +44,8 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -181,65 +179,71 @@ fun ReaderScreen(
                     }
                 }
 
-                when (uiState.readingMode) {
-                    ReadingMode.HORIZONTAL -> {
-                        HorizontalPager(
-                            state = pagerState,
-                            userScrollEnabled = !isCurrentPageZoomed,
-                            beyondViewportPageCount = 1,
-                            modifier = Modifier.fillMaxSize()
-                        ) { pageIndex ->
-                            ZoomableComicPage(
-                                request = ComicPageRequest(
-                                    comicUri = comicUri,
-                                    pageIndex = pageIndex,
-                                    fileNameHint = uiState.fileName
-                                ),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                                onCenterTap = { viewModel.toggleHud() },
-                                onZoomChanged = { zoomed ->
-                                    if (pageIndex == pagerState.currentPage) {
-                                        isCurrentPageZoomed = zoomed
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        when (uiState.readingMode) {
+                            ReadingMode.HORIZONTAL -> {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    userScrollEnabled = !isCurrentPageZoomed,
+                                    beyondViewportPageCount = 1,
+                                    modifier = Modifier.fillMaxSize()
+                                ) { pageIndex ->
+                                    ZoomableComicPage(
+                                        request = ComicPageRequest(
+                                            comicUri = comicUri,
+                                            pageIndex = pageIndex,
+                                            fileNameHint = uiState.fileName
+                                        ),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize(),
+                                        onCenterTap = { viewModel.toggleHud() },
+                                        onZoomChanged = { zoomed ->
+                                            if (pageIndex == pagerState.currentPage) {
+                                                isCurrentPageZoomed = zoomed
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            ReadingMode.WEBTOON -> {
+                                LazyColumn(
+                                    state = listState,
+                                    userScrollEnabled = !isCurrentPageZoomed,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(
+                                        count = totalPages,
+                                        key = { it }
+                                    ) { pageIndex ->
+                                        ZoomableComicPage(
+                                            request = ComicPageRequest(
+                                                comicUri = comicUri,
+                                                pageIndex = pageIndex,
+                                                fileNameHint = uiState.fileName
+                                            ),
+                                            contentScale = ContentScale.FillWidth,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onCenterTap = { viewModel.toggleHud() },
+                                            onZoomChanged = { zoomed ->
+                                                isCurrentPageZoomed = zoomed
+                                            }
+                                        )
                                     }
                                 }
-                            )
-                        }
-                    }
-                    ReadingMode.WEBTOON -> {
-                        LazyColumn(
-                            state = listState,
-                            userScrollEnabled = !isCurrentPageZoomed,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(
-                                count = totalPages,
-                                key = { it }
-                            ) { pageIndex ->
-                                ZoomableComicPage(
-                                    request = ComicPageRequest(
-                                        comicUri = comicUri,
-                                        pageIndex = pageIndex,
-                                        fileNameHint = uiState.fileName
-                                    ),
-                                    contentScale = ContentScale.FillWidth,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onCenterTap = { viewModel.toggleHud() },
-                                    onZoomChanged = { zoomed ->
-                                        isCurrentPageZoomed = zoomed
-                                    }
-                                )
                             }
                         }
-                    }
-                }
 
-                // Top HUD bar + floating brightness control
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                ) {
+                        // Top HUD bar + floating brightness control
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                        ) {
                     AnimatedVisibility(
                         visible = uiState.isHudVisible,
                         enter = fadeIn() + slideInVertically { -it },
@@ -333,14 +337,32 @@ fun ReaderScreen(
                     }
                 }
 
-                // Bottom HUD bar with - / + page buttons and page slider
-                AnimatedVisibility(
-                    visible = uiState.isHudVisible,
-                    enter = fadeIn() + slideInVertically { it },
-                    exit = fadeOut() + slideOutVertically { it },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
-                    ReaderBottomBar(
+                        // Bottom HUD slider bar (toggles on center tap)
+                        AnimatedVisibility(
+                            visible = uiState.isHudVisible,
+                            enter = fadeIn() + slideInVertically { it },
+                            exit = fadeOut() + slideOutVertically { it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        ) {
+                            ReaderHudBottomBar(
+                                currentPage = uiState.currentPage,
+                                totalPages = totalPages,
+                                onJumpToPage = { targetPage ->
+                                    viewModel.onPageChanged(targetPage)
+                                    coroutineScope.launch {
+                                        if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                            pagerState.scrollToPage(targetPage)
+                                        } else {
+                                            listState.scrollToItem(targetPage)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Always-visible minimal - / + page navigation bar
+                    PersistentPageNavBar(
                         currentPage = uiState.currentPage,
                         totalPages = totalPages,
                         onPreviousPage = {
@@ -368,16 +390,6 @@ fun ReaderScreen(
                                     }
                                 }
                             }
-                        },
-                        onJumpToPage = { targetPage ->
-                            viewModel.onPageChanged(targetPage)
-                            coroutineScope.launch {
-                                if (uiState.readingMode == ReadingMode.HORIZONTAL) {
-                                    pagerState.scrollToPage(targetPage)
-                                } else {
-                                    listState.scrollToItem(targetPage)
-                                }
-                            }
                         }
                     )
                 }
@@ -387,35 +399,70 @@ fun ReaderScreen(
 }
 
 @Composable
-private fun ReaderBottomBar(
+private fun PersistentPageNavBar(
     currentPage: Int,
     totalPages: Int,
     isRtl: Boolean = false,
     onPreviousPage: () -> Unit,
-    onNextPage: () -> Unit,
+    onNextPage: () -> Unit
+) {
+    val leftAction = if (isRtl) onNextPage else onPreviousPage
+    val rightAction = if (isRtl) onPreviousPage else onNextPage
+    val leftEnabled = if (isRtl) currentPage < totalPages - 1 else currentPage > 0
+    val rightEnabled = if (isRtl) currentPage > 0 else currentPage < totalPages - 1
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF1A1A1A))
+            .navigationBarsPadding()
+            .height(46.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = leftAction,
+            enabled = leftEnabled,
+            modifier = Modifier.size(width = 72.dp, height = 46.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Remove,
+                contentDescription = if (isRtl) "Página siguiente" else "Página anterior",
+                tint = Color(0xFFE6E8EE).copy(alpha = if (leftEnabled) 0.9f else 0.25f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        IconButton(
+            onClick = rightAction,
+            enabled = rightEnabled,
+            modifier = Modifier.size(width = 72.dp, height = 46.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = if (isRtl) "Página anterior" else "Página siguiente",
+                tint = Color(0xFFE6E8EE).copy(alpha = if (rightEnabled) 0.9f else 0.25f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReaderHudBottomBar(
+    currentPage: Int,
+    totalPages: Int,
     onJumpToPage: (Int) -> Unit
 ) {
     var sliderValue by remember(currentPage) { mutableFloatStateOf(currentPage.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
 
     val displayedPage = if (isDragging) sliderValue.roundToInt() else currentPage
-    val leftAction = if (isRtl) onNextPage else onPreviousPage
-    val rightAction = if (isRtl) onPreviousPage else onNextPage
-    val leftEnabled = if (isRtl) currentPage < totalPages - 1 else currentPage > 0
-    val rightEnabled = if (isRtl) currentPage > 0 else currentPage < totalPages - 1
-
-    val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = Color(0xFF1F222B),
-        contentColor = Color.White,
-        disabledContainerColor = Color(0xFF15171D),
-        disabledContentColor = Color.White.copy(alpha = 0.3f)
-    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xD90E0F13))
-            .navigationBarsPadding()
+            .background(Color.Black.copy(alpha = 0.80f))
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
@@ -423,39 +470,14 @@ private fun ReaderBottomBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalIconButton(
-                onClick = leftAction,
-                enabled = leftEnabled,
-                colors = buttonColors,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Remove,
-                    contentDescription = if (isRtl) "Página siguiente" else "Página anterior"
-                )
-            }
-
             Text(
                 text = "Página ${displayedPage + 1} / $totalPages",
                 color = Color.White,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.bodyMedium
             )
-
-            FilledTonalIconButton(
-                onClick = rightAction,
-                enabled = rightEnabled,
-                colors = buttonColors,
-                modifier = Modifier.size(52.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = if (isRtl) "Página anterior" else "Página siguiente"
-                )
-            }
         }
 
         if (totalPages > 1) {
-            Spacer(modifier = Modifier.height(4.dp))
             Slider(
                 value = if (isDragging) sliderValue else currentPage.toFloat(),
                 onValueChange = { value ->
