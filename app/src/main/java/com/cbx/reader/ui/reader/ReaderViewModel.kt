@@ -133,6 +133,10 @@ class ReaderViewModel(
         }
     }
 
+    fun retry() {
+        loadComic()
+    }
+
     fun onPageChanged(page: Int) {
         val total = _uiState.value.totalPages
         if (total <= 0) return

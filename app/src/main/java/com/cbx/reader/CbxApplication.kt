@@ -6,6 +6,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.archive.ArchiveExtractor
 import com.cbx.reader.data.archive.ArchiveInspector
 import com.cbx.reader.data.archive.ComicArchiveReaderFactory
@@ -14,8 +15,21 @@ import com.cbx.reader.data.coil.ComicPageKeyer
 import com.cbx.reader.data.local.CbxDatabase
 import com.cbx.reader.data.local.UserPreferencesRepository
 import com.cbx.reader.data.repository.ComicRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class CbxApplication : Application(), ImageLoaderFactory {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        appScope.launch {
+            ArchiveCacheManager.pruneAppCaches(this@CbxApplication)
+        }
+    }
 
     val database: CbxDatabase by lazy { CbxDatabase.create(this) }
     val preferencesRepository: UserPreferencesRepository by lazy { UserPreferencesRepository(this) }

@@ -20,6 +20,9 @@ object ArchiveCacheManager {
     private const val TAG = "CBX_READER"
     private const val CACHE_DIR_NAME = "archive_cache"
     private const val MAX_CACHE_BYTES = 400L * 1024L * 1024L // 400 MB LRU cap
+    private const val MAX_PAGES_BYTES = 300L * 1024L * 1024L
+    private const val MAX_THUMBNAILS_BYTES = 100L * 1024L * 1024L
+    private const val MAX_TEMP_EXTRACTED_BYTES = 300L * 1024L * 1024L
     private val copyMutex = Mutex()
 
     suspend fun getLocalArchiveFile(context: Context, uri: Uri, extensionHint: String): File? {
@@ -70,6 +73,51 @@ object ArchiveCacheManager {
                     Log.e(TAG, "Error copiando archivo a caché local para $uri", e)
                     null
                 }
+            }
+        }
+    }
+
+    suspend fun pruneAppCaches(context: Context) = withContext(Dispatchers.IO) {
+        try {
+            File(context.cacheDir, "cbr_temp").takeIf { it.exists() }?.deleteRecursively()
+            trimDirectoryLru(File(context.cacheDir, CACHE_DIR_NAME), MAX_CACHE_BYTES)
+            trimDirectoryLru(File(context.cacheDir, "comic_pages"), MAX_PAGES_BYTES)
+            trimDirectoryLru(File(context.cacheDir, "thumbnails"), MAX_THUMBNAILS_BYTES)
+            trimTempExtractedLru(File(context.cacheDir, "temp_extracted"), MAX_TEMP_EXTRACTED_BYTES)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error podando cachés de la app: ${e.message}")
+        }
+    }
+
+    private fun trimDirectoryLru(dir: File, maxBytes: Long) {
+        if (!dir.exists() || !dir.isDirectory) return
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        var totalSize = files.sumOf { it.length() }
+        if (totalSize <= maxBytes) return
+
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (totalSize <= maxBytes) break
+            val len = file.length()
+            if (file.delete()) {
+                totalSize -= len
+            }
+        }
+    }
+
+    private fun trimTempExtractedLru(dir: File, maxBytes: Long) {
+        if (!dir.exists() || !dir.isDirectory) return
+        val entries = dir.listFiles()?.toList() ?: return
+        fun sizeOf(file: File): Long = if (file.isFile) file.length() else {
+            file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+        val sized = entries.map { it to sizeOf(it) }
+        var totalSize = sized.sumOf { it.second }
+        if (totalSize <= maxBytes) return
+
+        for ((entry, size) in sized.sortedBy { it.first.lastModified() }) {
+            if (totalSize <= maxBytes) break
+            if (entry.deleteRecursively()) {
+                totalSize -= size
             }
         }
     }

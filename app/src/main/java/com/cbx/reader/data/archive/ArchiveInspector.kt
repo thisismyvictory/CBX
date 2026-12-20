@@ -23,14 +23,14 @@ sealed interface ArchiveInspectionResult {
 
 /**
  * Inspects .zip and .rar archives to determine whether they represent a single comic
- * (images directly inside) or a multi-comic bundle (nested .cbz/.cbr/.pdf files or
+ * (images directly inside) or a multi-comic bundle (nested .cbz/.cbr/.zip/.rar files or
  * multiple chapter subfolders).
  */
 class ArchiveInspector(
     private val context: Context,
     private val readerFactory: ComicArchiveReaderFactory
 ) {
-    private val nestedArchiveExtensions = setOf("cbz", "cbr", "pdf", "zip", "rar")
+    private val nestedArchiveExtensions = setOf("cbz", "cbr", "zip", "rar")
 
     suspend fun inspect(uri: Uri, fileNameHint: String? = null): ArchiveInspectionResult =
         withContext(Dispatchers.IO) {

@@ -110,12 +110,12 @@ class ArchiveExtractor(
         }
     }
 
-    private fun extractRarToLocalDir(
+    private suspend fun extractRarToLocalDir(
         uri: Uri,
         destDir: File,
         onProgress: (Float) -> Unit
     ) {
-        val rarFile = ensureTempRar(uri) ?: return
+        val rarFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbr") ?: return
         val canonicalDest = destDir.canonicalPath
 
         Archive(rarFile).use { archive ->
@@ -170,12 +170,12 @@ class ArchiveExtractor(
         return extractedCount
     }
 
-    private fun extractRarToDocumentDir(
+    private suspend fun extractRarToDocumentDir(
         uri: Uri,
         rootDoc: DocumentFile,
         onProgress: (Float) -> Unit
     ): Int {
-        val rarFile = ensureTempRar(uri) ?: return 0
+        val rarFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbr") ?: return 0
         var extractedCount = 0
 
         Archive(rarFile).use { archive ->
@@ -264,19 +264,6 @@ class ArchiveExtractor(
             }
         }
         return count
-    }
-
-    private fun ensureTempRar(uri: Uri): File? {
-        val cacheDir = File(context.cacheDir, "cbr_temp").apply { mkdirs() }
-        val tempFile = File(cacheDir, "${uri.toString().hashCode().toUInt()}.cbr")
-        if (!tempFile.exists() || tempFile.length() == 0L) {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tempFile).use { output ->
-                    input.copyTo(output, bufferSize = DEFAULT_BUFFER_SIZE)
-                }
-            } ?: return null
-        }
-        return tempFile
     }
 
     private fun shouldIgnoreEntry(normalizedPath: String): Boolean {
