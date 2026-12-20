@@ -186,7 +186,6 @@ class LibraryViewModel(
             subfolders = subfolders,
             allDirectories = allDirectories,
             comics = directComics,
-            totalComicsCount = allComics.size,
             hasFolderSelected = !nav.folderUri.isNullOrBlank(),
             isScanning = nav.scanning,
             pendingBundleComic = extraction.pendingBundle,
@@ -310,39 +309,34 @@ class LibraryViewModel(
     fun onFolderSelected(treeUri: Uri) {
         savedStateHandle[KEY_CURRENT_PATH] = ""
         savedStateHandle[KEY_SELECTED_TAB] = LibraryTab.LIBRARY.name
-        viewModelScope.launch {
-            isScanning.value = true
-            folderAccessError.value = null
-            errorMessage.value = null
-            try {
-                val count = repository.scanFolder(treeUri)
-                Log.d("CBX_SCAN", "onFolderSelected completado: $count cómics procesados para $treeUri")
-            } catch (e: FolderAccessException) {
-                Log.e("CBX_SCAN", "Permiso SAF denegado o carpeta inaccesible para $treeUri", e)
-                folderAccessError.value = e.message ?: "Se perdió el permiso de acceso a la carpeta."
-            } catch (e: Exception) {
-                Log.e("CBX_SCAN", "Error en onFolderSelected para $treeUri", e)
-                errorMessage.value = e.localizedMessage ?: "Error al escanear la carpeta"
-            } finally {
-                isScanning.value = false
-            }
+        runFolderScan("onFolderSelected($treeUri)") {
+            repository.scanFolder(treeUri)
         }
     }
 
     fun rescanFolder() {
+        runFolderScan("rescanFolder") {
+            repository.rescanCurrentFolder()
+        }
+    }
+
+    private fun runFolderScan(
+        actionLabel: String,
+        scanBlock: suspend () -> Int
+    ) {
         viewModelScope.launch {
             isScanning.value = true
             folderAccessError.value = null
             errorMessage.value = null
             try {
-                val count = repository.rescanCurrentFolder()
-                Log.d("CBX_SCAN", "rescanFolder completado: $count cómics procesados")
+                val count = scanBlock()
+                Log.d("CBX_SCAN", "$actionLabel completado: $count cómics procesados")
             } catch (e: FolderAccessException) {
-                Log.e("CBX_SCAN", "Permiso SAF revocado o carpeta inaccesible en rescanFolder", e)
+                Log.e("CBX_SCAN", "Permiso SAF revocado o carpeta inaccesible en $actionLabel", e)
                 folderAccessError.value = e.message ?: "Se perdió el permiso de acceso a la carpeta."
             } catch (e: Exception) {
-                Log.e("CBX_SCAN", "Error en rescanFolder", e)
-                errorMessage.value = e.localizedMessage ?: "Error al reescanear la carpeta"
+                Log.e("CBX_SCAN", "Error en $actionLabel", e)
+                errorMessage.value = e.localizedMessage ?: "Error al escanear la carpeta"
             } finally {
                 isScanning.value = false
             }

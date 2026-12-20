@@ -70,10 +70,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cbx.reader.R
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.ReadingMode
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -137,7 +139,7 @@ fun ReaderScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = uiState.errorMessage ?: "Error desconocido",
+                        text = uiState.errorMessage ?: stringResource(R.string.reader_unknown_error),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -152,10 +154,10 @@ fun ReaderScreen(
                                 contentColor = Color.White
                             )
                         ) {
-                            Text("Volver")
+                            Text(stringResource(R.string.action_back))
                         }
                         Button(onClick = { viewModel.retry() }) {
-                            Text("Reintentar")
+                            Text(stringResource(R.string.action_retry))
                         }
                     }
                 }
@@ -279,33 +281,33 @@ fun ReaderScreen(
                                 IconButton(onClick = onBackClick) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Volver"
+                                        contentDescription = stringResource(R.string.action_back)
                                     )
                                 }
                             },
                             actions = {
                                 IconButton(onClick = { viewModel.cycleOrientation() }) {
-                                    val (orientationIcon, orientationDesc) = when (uiState.orientationMode) {
+                                    val (orientationIcon, orientationDescRes) = when (uiState.orientationMode) {
                                         ReaderOrientationMode.AUTO -> {
-                                            Icons.Default.ScreenRotation to "Orientación automática"
+                                            Icons.Default.ScreenRotation to R.string.reader_orientation_auto
                                         }
                                         ReaderOrientationMode.PORTRAIT -> {
-                                            Icons.Default.ScreenLockPortrait to "Orientación vertical"
+                                            Icons.Default.ScreenLockPortrait to R.string.reader_orientation_portrait
                                         }
                                         ReaderOrientationMode.LANDSCAPE -> {
-                                            Icons.Default.ScreenLockLandscape to "Orientación horizontal"
+                                            Icons.Default.ScreenLockLandscape to R.string.reader_orientation_landscape
                                         }
                                     }
                                     Icon(
                                         imageVector = orientationIcon,
-                                        contentDescription = orientationDesc
+                                        contentDescription = stringResource(orientationDescRes)
                                     )
                                 }
 
                                 IconButton(onClick = { viewModel.toggleBrightnessPanel() }) {
                                     Icon(
                                         imageVector = Icons.Default.WbSunny,
-                                        contentDescription = "Brillo del lector",
+                                        contentDescription = stringResource(R.string.reader_brightness_cd),
                                         tint = if (uiState.isBrightnessPanelVisible || uiState.readerBrightness >= 0f) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -321,11 +323,13 @@ fun ReaderScreen(
                                         } else {
                                             Icons.Default.SwapHoriz
                                         },
-                                        contentDescription = if (uiState.readingMode == ReadingMode.HORIZONTAL) {
-                                            "Cambiar a modo Webtoon"
-                                        } else {
-                                            "Cambiar a modo horizontal"
-                                        }
+                                        contentDescription = stringResource(
+                                            if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                                R.string.reader_switch_to_webtoon
+                                            } else {
+                                                R.string.reader_switch_to_horizontal
+                                            }
+                                        )
                                     )
                                 }
                             },
@@ -445,7 +449,9 @@ private fun PersistentPageNavBar(
         ) {
             Icon(
                 imageVector = Icons.Default.Remove,
-                contentDescription = if (isRtl) "Página siguiente" else "Página anterior",
+                contentDescription = stringResource(
+                    if (isRtl) R.string.reader_next_page else R.string.reader_previous_page
+                ),
                 tint = Color(0xFFE6E8EE).copy(alpha = if (leftEnabled) 0.9f else 0.25f),
                 modifier = Modifier.size(20.dp)
             )
@@ -458,7 +464,9 @@ private fun PersistentPageNavBar(
         ) {
             Icon(
                 imageVector = Icons.Default.Add,
-                contentDescription = if (isRtl) "Página anterior" else "Página siguiente",
+                contentDescription = stringResource(
+                    if (isRtl) R.string.reader_previous_page else R.string.reader_next_page
+                ),
                 tint = Color(0xFFE6E8EE).copy(alpha = if (rightEnabled) 0.9f else 0.25f),
                 modifier = Modifier.size(20.dp)
             )
@@ -489,7 +497,7 @@ private fun ReaderHudBottomBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Página ${displayedPage + 1} / $totalPages",
+                text = stringResource(R.string.reader_page_indicator, displayedPage + 1, totalPages),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -533,7 +541,11 @@ private fun ReaderBrightnessPanel(
     } else {
         brightness.coerceIn(0.05f, 1.0f)
     }
-    val valueLabel = if (!isDragging && isAuto) "Auto" else "${(activeValue * 100).roundToInt()}%"
+    val valueLabel = if (!isDragging && isAuto) {
+        stringResource(R.string.reader_brightness_auto)
+    } else {
+        stringResource(R.string.reader_brightness_percent, (activeValue * 100).roundToInt())
+    }
 
     Surface(
         color = Color.Black.copy(alpha = 0.88f),
@@ -558,7 +570,7 @@ private fun ReaderBrightnessPanel(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Brillo: $valueLabel",
+                    text = stringResource(R.string.reader_brightness_label, valueLabel),
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
@@ -589,7 +601,7 @@ private fun ReaderBrightnessPanel(
                     )
                 ) {
                     Text(
-                        text = "Auto",
+                        text = stringResource(R.string.reader_brightness_auto),
                         style = MaterialTheme.typography.labelMedium
                     )
                 }

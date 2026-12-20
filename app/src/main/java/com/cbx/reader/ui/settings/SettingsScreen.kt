@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cbx.reader.R
 import com.cbx.reader.domain.model.ReadingMode
 import com.cbx.reader.domain.model.ThemeMode
 import com.cbx.reader.ui.theme.CbxSpacing
@@ -41,7 +43,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Ajustes",
+                        text = stringResource(R.string.settings_title),
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
@@ -59,23 +61,23 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = CbxSpacing.sm)
         ) {
-            SectionHeader(title = "Apariencia")
+            SectionHeader(title = stringResource(R.string.settings_section_appearance))
 
             SettingRadioRow(
-                title = "Oscuro",
+                title = stringResource(R.string.settings_theme_dark),
                 subtitle = null,
                 selected = uiState.themeMode == ThemeMode.DARK,
                 onClick = { viewModel.setThemeMode(ThemeMode.DARK) }
             )
             SettingRadioRow(
-                title = "Claro",
+                title = stringResource(R.string.settings_theme_light),
                 subtitle = null,
                 selected = uiState.themeMode == ThemeMode.LIGHT,
                 onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) }
             )
             SettingRadioRow(
-                title = "Sistema",
-                subtitle = "Sigue el tema del dispositivo",
+                title = stringResource(R.string.settings_theme_system),
+                subtitle = stringResource(R.string.settings_theme_system_subtitle),
                 selected = uiState.themeMode == ThemeMode.SYSTEM,
                 onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) }
             )
@@ -85,17 +87,17 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
             )
 
-            SectionHeader(title = "Lector")
+            SectionHeader(title = stringResource(R.string.settings_section_reader))
 
             SettingRadioRow(
-                title = "Horizontal",
-                subtitle = "Página por página",
+                title = stringResource(R.string.settings_mode_horizontal),
+                subtitle = stringResource(R.string.settings_mode_horizontal_subtitle),
                 selected = uiState.readingMode == ReadingMode.HORIZONTAL,
                 onClick = { viewModel.setReadingMode(ReadingMode.HORIZONTAL) }
             )
             SettingRadioRow(
-                title = "Vertical / Webtoon",
-                subtitle = "Scroll continuo",
+                title = stringResource(R.string.settings_mode_webtoon),
+                subtitle = stringResource(R.string.settings_mode_webtoon_subtitle),
                 selected = uiState.readingMode == ReadingMode.WEBTOON,
                 onClick = { viewModel.setReadingMode(ReadingMode.WEBTOON) }
             )

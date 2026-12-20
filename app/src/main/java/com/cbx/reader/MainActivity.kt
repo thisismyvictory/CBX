@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         val app = applicationContext as CbxApplication
 
         setContent {
-            val themeMode by app.preferencesRepository.themeMode
+            val themeMode by app.comicRepository.themeMode
                 .collectAsStateWithLifecycle(initialValue = ThemeMode.DARK)
 
             val useDarkTheme = when (themeMode) {

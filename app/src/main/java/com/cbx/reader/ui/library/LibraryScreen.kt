@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -80,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.cbx.reader.R
 import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.Comic
@@ -139,25 +141,25 @@ fun LibraryScreen(
             title = { Text(pendingBundle.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Contiene varios cómics. ¿Deseas descomprimirlo para leerlos?")
+                    Text(stringResource(R.string.library_bundle_prompt))
                     Button(
                         onClick = { viewModel.extractBundleToTemp() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Descomprimir en temporal y leer")
+                        Text(stringResource(R.string.library_extract_temp_and_read))
                     }
                     OutlinedButton(
                         onClick = { viewModel.extractBundleToCurrentFolder() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Extraer en la carpeta actual")
+                        Text(stringResource(R.string.library_extract_to_current_folder))
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissBundleDialog() }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -166,7 +168,7 @@ fun LibraryScreen(
     if (uiState.isExtracting) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Descomprimiendo…") },
+            title = { Text(stringResource(R.string.library_extracting_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LinearProgressIndicator(
@@ -174,7 +176,10 @@ fun LibraryScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "${(uiState.extractionProgress * 100).toInt()}%",
+                        text = stringResource(
+                            R.string.library_extract_progress_percent,
+                            (uiState.extractionProgress * 100).toInt()
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -188,7 +193,7 @@ fun LibraryScreen(
     if (extractedList != null) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissExtractedList() },
-            title = { Text("Cómics extraídos") },
+            title = { Text(stringResource(R.string.library_extracted_comics_title)) },
             text = {
                 LazyColumn(
                     modifier = Modifier
@@ -214,7 +219,7 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MenuBook,
+                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -231,7 +236,7 @@ fun LibraryScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.dismissExtractedList() }) {
-                    Text("Cerrar")
+                    Text(stringResource(R.string.action_close))
                 }
             }
         )
@@ -243,7 +248,7 @@ fun LibraryScreen(
             TopAppBar(
                 title = {
                     val titleText = if (uiState.currentPath.isEmpty()) {
-                        "CBX"
+                        stringResource(R.string.app_name)
                     } else {
                         uiState.currentPath.substringAfterLast('/')
                     }
@@ -259,7 +264,7 @@ fun LibraryScreen(
                         IconButton(onClick = { viewModel.navigateUp() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Carpeta anterior"
+                                contentDescription = stringResource(R.string.library_previous_folder)
                             )
                         }
                     }
@@ -272,7 +277,7 @@ fun LibraryScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
-                                contentDescription = "Reescanear carpeta"
+                                contentDescription = stringResource(R.string.library_rescan_folder)
                             )
                         }
                     }
@@ -296,7 +301,7 @@ fun LibraryScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Agregar o reescanear carpeta"
+                        contentDescription = stringResource(R.string.library_add_or_rescan)
                     )
                 }
 
@@ -305,7 +310,7 @@ fun LibraryScreen(
                     onDismissRequest = { showFabMenu = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Seleccionar carpeta") },
+                        text = { Text(stringResource(R.string.library_select_folder)) },
                         leadingIcon = {
                             Icon(Icons.Default.FolderOpen, contentDescription = null)
                         },
@@ -315,7 +320,7 @@ fun LibraryScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Reescanear carpeta") },
+                        text = { Text(stringResource(R.string.library_rescan_folder)) },
                         leadingIcon = {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                         },
@@ -357,7 +362,8 @@ fun LibraryScreen(
             when {
                 uiState.folderAccessError != null -> {
                     FolderPermissionLostState(
-                        reason = uiState.folderAccessError ?: "Se perdió el permiso de acceso a la carpeta.",
+                        reason = uiState.folderAccessError
+                            ?: stringResource(R.string.library_permission_lost_default),
                         onReauthorize = { folderPickerLauncher.launch(null) }
                     )
                 }
@@ -525,18 +531,18 @@ private fun AddressBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable(onClick = onNavigateUp)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowUpward,
-                            contentDescription = "Subir nivel",
+                            contentDescription = stringResource(R.string.library_go_up_level),
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Subir",
+                            text = stringResource(R.string.library_go_up),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -576,7 +582,7 @@ private fun LibrarySectionTabs(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Text("Biblioteca")
+                    Text(stringResource(R.string.library_tab_library))
                 }
             }
         )
@@ -593,7 +599,7 @@ private fun LibrarySectionTabs(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Text("Directorios")
+                    Text(stringResource(R.string.library_tab_directories))
                 }
             }
         )
@@ -635,7 +641,7 @@ private fun DirectoriesTabContent(
                 folder.fullRelativePath.count { it == '/' } + 1
             }
             val displayPath = if (folder.fullRelativePath.isEmpty()) {
-                "$rootFolderName (raíz)"
+                stringResource(R.string.library_root_suffix, rootFolderName)
             } else {
                 "$rootFolderName / ${folder.fullRelativePath.replace("/", " / ")}"
             }
@@ -696,9 +702,13 @@ private fun DirectoryExplorerRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+            val countLabel = if (folder.comicCount == 1) {
+                stringResource(R.string.library_comic_count_singular)
+            } else {
+                stringResource(R.string.library_comic_count_plural, folder.comicCount)
+            }
             Text(
-                text = "$subtitle · $countLabel",
+                text = stringResource(R.string.library_directory_subtitle_format, subtitle, countLabel),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -745,7 +755,11 @@ private fun FolderListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+            val countLabel = if (folder.comicCount == 1) {
+                stringResource(R.string.library_comic_count_singular)
+            } else {
+                stringResource(R.string.library_comic_count_plural, folder.comicCount)
+            }
             Text(
                 text = countLabel,
                 style = MaterialTheme.typography.labelSmall,
@@ -801,7 +815,7 @@ private fun ComicGridCard(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Colección",
+                        text = stringResource(R.string.library_collection_badge),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = CbxSpacing.sm, vertical = CbxSpacing.xs)
@@ -849,7 +863,7 @@ private fun ComicGridCard(
 
             if (comic.isBundle) {
                 Text(
-                    text = "Colección comprimida",
+                    text = stringResource(R.string.library_collection_compressed),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -868,13 +882,13 @@ private fun ComicGridCard(
                 if (comic.totalPages > 0) {
                     val currentDisplay = (comic.lastReadPage + 1).coerceAtMost(comic.totalPages)
                     Text(
-                        text = "$currentDisplay / ${comic.totalPages} págs.",
+                        text = stringResource(R.string.library_pages_progress, currentDisplay, comic.totalPages),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
-                        text = "Toca para abrir",
+                        text = stringResource(R.string.library_tap_to_open),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -906,7 +920,7 @@ private fun FolderPermissionLostState(
                 tint = MaterialTheme.colorScheme.error
             )
             Text(
-                text = "Permiso de carpeta perdido",
+                text = stringResource(R.string.library_permission_lost_title),
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
@@ -927,7 +941,7 @@ private fun FolderPermissionLostState(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.size(CbxSpacing.sm))
-                Text("Reautorizar carpeta")
+                Text(stringResource(R.string.library_reauthorize_folder))
             }
         }
     }
@@ -952,35 +966,31 @@ private fun EmptyLibraryState(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.MenuBook,
+                imageVector = Icons.AutoMirrored.Filled.MenuBook,
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = if (canNavigateUp) {
-                    "Esta carpeta está vacía"
-                } else if (hasFolderSelected) {
-                    "No se encontraron archivos CBZ, CBR, ZIP o RAR en la carpeta"
-                } else {
-                    "Tu biblioteca está vacía"
+                text = when {
+                    canNavigateUp -> stringResource(R.string.library_empty_subfolder_title)
+                    hasFolderSelected -> stringResource(R.string.library_empty_folder_title)
+                    else -> stringResource(R.string.library_empty_title)
                 },
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = if (canNavigateUp) {
-                    "Regresa al nivel anterior o elige otra carpeta."
-                } else if (hasFolderSelected) {
-                    "Agrega cómics a la carpeta seleccionada o elige otra ubicación."
-                } else {
-                    "Selecciona la carpeta donde guardas tus cómics (.cbz, .cbr, .zip o .rar) para comenzar."
+                text = when {
+                    canNavigateUp -> stringResource(R.string.library_empty_subfolder_subtitle)
+                    hasFolderSelected -> stringResource(R.string.library_empty_folder_subtitle)
+                    else -> stringResource(R.string.library_empty_subtitle)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(CbxSpacing.xs))
             if (canNavigateUp) {
                 Button(onClick = onNavigateUp) {
                     Icon(
@@ -988,8 +998,8 @@ private fun EmptyLibraryState(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("Subir nivel")
+                    Spacer(modifier = Modifier.size(CbxSpacing.sm))
+                    Text(stringResource(R.string.library_go_up_level))
                 }
             } else {
                 Button(onClick = onSelectFolder) {
@@ -998,8 +1008,12 @@ private fun EmptyLibraryState(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(if (hasFolderSelected) "Cambiar carpeta" else "Seleccionar carpeta")
+                    Spacer(modifier = Modifier.size(CbxSpacing.sm))
+                    Text(
+                        stringResource(
+                            if (hasFolderSelected) R.string.library_change_folder else R.string.library_select_folder
+                        )
+                    )
                 }
                 if (hasFolderSelected) {
                     Button(onClick = onRescan) {
@@ -1008,8 +1022,8 @@ private fun EmptyLibraryState(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Reescanear")
+                        Spacer(modifier = Modifier.size(CbxSpacing.sm))
+                        Text(stringResource(R.string.library_rescan))
                     }
                 }
             }

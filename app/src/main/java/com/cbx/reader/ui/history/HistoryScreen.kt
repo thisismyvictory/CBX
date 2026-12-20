@@ -66,7 +66,8 @@ fun HistoryScreen(
     viewModel: HistoryViewModel,
     onHistoryClick: (Uri) -> Unit
 ) {
-    val history by viewModel.history.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val history = uiState.items
     var showClearDialog by remember { mutableStateOf(false) }
 
     if (showClearDialog) {

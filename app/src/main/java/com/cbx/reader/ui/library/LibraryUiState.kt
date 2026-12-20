@@ -21,7 +21,6 @@ data class LibraryUiState(
     val subfolders: List<LibraryFolder> = emptyList(),
     val allDirectories: List<LibraryFolder> = emptyList(),
     val comics: List<Comic> = emptyList(),
-    val totalComicsCount: Int = 0,
     val hasFolderSelected: Boolean = false,
     val isScanning: Boolean = false,
     val pendingBundleComic: Comic? = null,

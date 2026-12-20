@@ -40,12 +40,14 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.cbx.reader.R
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.ui.theme.CbxSpacing
 
@@ -162,7 +164,7 @@ fun ZoomableComicPage(
 
         SubcomposeAsyncImage(
             model = imageModel,
-            contentDescription = "Página ${request.pageIndex + 1}",
+            contentDescription = stringResource(R.string.reader_page_content_description, request.pageIndex + 1),
             contentScale = contentScale,
             loading = {
                 Box(
@@ -188,7 +190,7 @@ fun ZoomableComicPage(
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
-                            text = "No se pudo cargar la página ${request.pageIndex + 1}",
+                            text = stringResource(R.string.reader_page_load_error, request.pageIndex + 1),
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center
@@ -201,7 +203,7 @@ fun ZoomableComicPage(
                                 contentColor = Color.White
                             )
                         ) {
-                            Text("Reintentar")
+                            Text(stringResource(R.string.action_retry))
                         }
                     }
                 }

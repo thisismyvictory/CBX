@@ -1,3 +1,74 @@
 <resources>
     <string name="app_name">CBX</string>
+
+    <!-- Common -->
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_back">Volver</string>
+    <string name="action_retry">Reintentar</string>
+
+    <!-- Library -->
+    <string name="library_tab_library">Biblioteca</string>
+    <string name="library_tab_directories">Directorios</string>
+    <string name="library_previous_folder">Carpeta anterior</string>
+    <string name="library_rescan_folder">Reescanear carpeta</string>
+    <string name="library_add_or_rescan">Agregar o reescanear carpeta</string>
+    <string name="library_select_folder">Seleccionar carpeta</string>
+    <string name="library_change_folder">Cambiar carpeta</string>
+    <string name="library_rescan">Reescanear</string>
+    <string name="library_go_up">Subir</string>
+    <string name="library_go_up_level">Subir nivel</string>
+    <string name="library_bundle_prompt">Contiene varios cómics. ¿Deseas descomprimirlo para leerlos?</string>
+    <string name="library_extract_temp_and_read">Descomprimir en temporal y leer</string>
+    <string name="library_extract_to_current_folder">Extraer en la carpeta actual</string>
+    <string name="library_extracting_title">Descomprimiendo…</string>
+    <string name="library_extract_progress_percent">%1$d%%</string>
+    <string name="library_extracted_comics_title">Cómics extraídos</string>
+    <string name="library_root_suffix">%1$s (raíz)</string>
+    <string name="library_comic_count_singular">1 cómic</string>
+    <string name="library_comic_count_plural">%1$d cómics</string>
+    <string name="library_directory_subtitle_format">%1$s · %2$s</string>
+    <string name="library_collection_badge">Colección</string>
+    <string name="library_collection_compressed">Colección comprimida</string>
+    <string name="library_pages_progress">%1$d / %2$d págs.</string>
+    <string name="library_tap_to_open">Toca para abrir</string>
+    <string name="library_permission_lost_title">Permiso de carpeta perdido</string>
+    <string name="library_permission_lost_default">Se perdió el permiso de acceso a la carpeta.</string>
+    <string name="library_reauthorize_folder">Reautorizar carpeta</string>
+    <string name="library_empty_subfolder_title">Esta carpeta está vacía</string>
+    <string name="library_empty_folder_title">No se encontraron archivos CBZ, CBR, ZIP o RAR en la carpeta</string>
+    <string name="library_empty_title">Tu biblioteca está vacía</string>
+    <string name="library_empty_subfolder_subtitle">Regresa al nivel anterior o elige otra carpeta.</string>
+    <string name="library_empty_folder_subtitle">Agrega cómics a la carpeta seleccionada o elige otra ubicación.</string>
+    <string name="library_empty_subtitle">Selecciona la carpeta donde guardas tus cómics (.cbz, .cbr, .zip o .rar) para comenzar.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_section_appearance">Apariencia</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_system_subtitle">Sigue el tema del dispositivo</string>
+    <string name="settings_section_reader">Lector</string>
+    <string name="settings_mode_horizontal">Horizontal</string>
+    <string name="settings_mode_horizontal_subtitle">Página por página</string>
+    <string name="settings_mode_webtoon">Vertical / Webtoon</string>
+    <string name="settings_mode_webtoon_subtitle">Scroll continuo</string>
+
+    <!-- Reader -->
+    <string name="reader_unknown_error">Error desconocido</string>
+    <string name="reader_orientation_auto">Orientación automática</string>
+    <string name="reader_orientation_portrait">Orientación vertical</string>
+    <string name="reader_orientation_landscape">Orientación horizontal</string>
+    <string name="reader_brightness_cd">Brillo del lector</string>
+    <string name="reader_switch_to_webtoon">Cambiar a modo Webtoon</string>
+    <string name="reader_switch_to_horizontal">Cambiar a modo horizontal</string>
+    <string name="reader_previous_page">Página anterior</string>
+    <string name="reader_next_page">Página siguiente</string>
+    <string name="reader_page_indicator">Página %1$d / %2$d</string>
+    <string name="reader_brightness_auto">Auto</string>
+    <string name="reader_brightness_label">Brillo: %1$s</string>
+    <string name="reader_brightness_percent">%1$d%%</string>
+    <string name="reader_page_content_description">Página %1$d</string>
+    <string name="reader_page_load_error">No se pudo cargar la página %1$d</string>
 </resources>
