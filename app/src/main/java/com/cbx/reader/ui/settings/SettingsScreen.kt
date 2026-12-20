@@ -1,7 +1,6 @@
 package com.cbx.reader.ui.settings
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cbx.reader.domain.model.ReadingMode
 import com.cbx.reader.domain.model.ThemeMode
+import com.cbx.reader.ui.theme.CbxSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,82 +56,69 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = CbxSpacing.sm)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Apariencia",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            SectionHeader(title = "Apariencia")
 
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Column {
-                        ThemeOptionRow(
-                            title = "Modo Oscuro",
-                            subtitle = "Ideal para leer cómics con poca luz (por defecto)",
-                            selected = uiState.themeMode == ThemeMode.DARK,
-                            onClick = { viewModel.setThemeMode(ThemeMode.DARK) }
-                        )
-                        ThemeOptionRow(
-                            title = "Modo Claro",
-                            subtitle = "Interfaz clara con colores Material You",
-                            selected = uiState.themeMode == ThemeMode.LIGHT,
-                            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) }
-                        )
-                        ThemeOptionRow(
-                            title = "Seguir al sistema",
-                            subtitle = "Se adapta automáticamente al tema del dispositivo",
-                            selected = uiState.themeMode == ThemeMode.SYSTEM,
-                            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) }
-                        )
-                    }
-                }
-            }
+            SettingRadioRow(
+                title = "Oscuro",
+                subtitle = null,
+                selected = uiState.themeMode == ThemeMode.DARK,
+                onClick = { viewModel.setThemeMode(ThemeMode.DARK) }
+            )
+            SettingRadioRow(
+                title = "Claro",
+                subtitle = null,
+                selected = uiState.themeMode == ThemeMode.LIGHT,
+                onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) }
+            )
+            SettingRadioRow(
+                title = "Sistema",
+                subtitle = "Sigue el tema del dispositivo",
+                selected = uiState.themeMode == ThemeMode.SYSTEM,
+                onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) }
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Lector",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = CbxSpacing.md),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
 
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Column {
-                        ThemeOptionRow(
-                            title = "Horizontal (página por página)",
-                            subtitle = "Desliza lateralmente entre páginas",
-                            selected = uiState.readingMode == ReadingMode.HORIZONTAL,
-                            onClick = { viewModel.setReadingMode(ReadingMode.HORIZONTAL) }
-                        )
-                        ThemeOptionRow(
-                            title = "Vertical / Webtoon",
-                            subtitle = "Desplazamiento vertical continuo",
-                            selected = uiState.readingMode == ReadingMode.WEBTOON,
-                            onClick = { viewModel.setReadingMode(ReadingMode.WEBTOON) }
-                        )
-                    }
-                }
-            }
+            SectionHeader(title = "Lector")
+
+            SettingRadioRow(
+                title = "Horizontal",
+                subtitle = "Página por página",
+                selected = uiState.readingMode == ReadingMode.HORIZONTAL,
+                onClick = { viewModel.setReadingMode(ReadingMode.HORIZONTAL) }
+            )
+            SettingRadioRow(
+                title = "Vertical / Webtoon",
+                subtitle = "Scroll continuo",
+                selected = uiState.readingMode == ReadingMode.WEBTOON,
+                onClick = { viewModel.setReadingMode(ReadingMode.WEBTOON) }
+            )
         }
     }
 }
 
 @Composable
-private fun ThemeOptionRow(
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = CbxSpacing.lg, vertical = CbxSpacing.sm)
+    )
+}
+
+@Composable
+private fun SettingRadioRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     selected: Boolean,
     onClick: () -> Unit
 ) {
@@ -139,25 +126,28 @@ private fun ThemeOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = CbxSpacing.lg, vertical = CbxSpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(CbxSpacing.md))
         RadioButton(
             selected = selected,
             onClick = onClick
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }

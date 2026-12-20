@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +90,7 @@ import coil.request.ImageRequest
 import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.Comic
+import com.cbx.reader.ui.theme.CbxSpacing
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -394,10 +396,10 @@ fun LibraryScreen(
 
                 else -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 148.dp),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        columns = GridCells.Adaptive(minSize = 144.dp),
+                        contentPadding = PaddingValues(CbxSpacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(CbxSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(CbxSpacing.lg),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(
@@ -620,8 +622,7 @@ private fun DirectoriesTabContent(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(vertical = CbxSpacing.sm),
         modifier = Modifier.fillMaxSize()
     ) {
         items(
@@ -647,6 +648,9 @@ private fun DirectoriesTabContent(
                 isSelected = isSelected,
                 onClick = { onDirectoryClick(folder.fullRelativePath) }
             )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+            )
         }
     }
 }
@@ -659,60 +663,57 @@ private fun DirectoryExplorerRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val startIndent = (depth.coerceAtMost(4) * 14).dp
-    Card(
+    val startIndent = (depth.coerceAtMost(4) * 12).dp
+    val rowBackground = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = startIndent)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        )
+            .background(rowBackground)
+            .clickable(onClick = onClick)
+            .padding(
+                start = CbxSpacing.lg + startIndent,
+                end = CbxSpacing.lg,
+                top = CbxSpacing.md,
+                bottom = CbxSpacing.md
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CbxSpacing.md)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = if (isSelected) Icons.Default.FolderOpen else Icons.Default.Folder,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = MaterialTheme.colorScheme.primary
+        Icon(
+            imageVector = if (isSelected) Icons.Default.FolderOpen else Icons.Default.Folder,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
-                Text(
-                    text = "$subtitle · $countLabel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(
-                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+            val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+            Text(
+                text = "$subtitle · $countLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Icon(
+            imageVector = if (isSelected) Icons.Default.Check else Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
     }
 }
 
@@ -721,48 +722,41 @@ private fun FolderListRow(
     folder: LibraryFolder,
     onClick: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = CbxSpacing.md, vertical = CbxSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CbxSpacing.md)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Folder,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = MaterialTheme.colorScheme.primary
+        Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = null,
+            modifier = Modifier.size(26.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            val countLabel = if (folder.comicCount == 1) "1 cómic" else "${folder.comicCount} cómics"
+            Text(
+                text = countLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -773,117 +767,117 @@ private fun ComicGridCard(
 ) {
     val context = LocalContext.current
 
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
     ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (comic.isBundle) {
-                    Icon(
-                        imageVector = Icons.Default.FolderZip,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = "Colección",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                } else {
-                    val cachedThumb = remember(comic.uri) {
-                        File(
-                            context.cacheDir,
-                            "thumbnails/${ArchiveCacheManager.sha256Short(comic.uri.toString())}.jpg"
-                        ).takeIf { it.exists() && it.length() > 0L }
-                    }
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(
-                                cachedThumb ?: ComicPageRequest(
-                                    comicUri = comic.uri,
-                                    pageIndex = 0,
-                                    fileNameHint = comic.fileName,
-                                    isCover = true
-                                )
-                            )
-                            .crossfade(true)
-                            .size(400, 600)
-                            .build(),
-                        contentDescription = comic.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                    shape = MaterialTheme.shapes.small
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (comic.isBundle) {
+                Icon(
+                    imageVector = Icons.Default.FolderZip,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(CbxSpacing.xs),
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "Colección",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = CbxSpacing.sm, vertical = CbxSpacing.xs)
                     )
                 }
+            } else {
+                val cachedThumb = remember(comic.uri) {
+                    File(
+                        context.cacheDir,
+                        "thumbnails/${ArchiveCacheManager.sha256Short(comic.uri.toString())}.jpg"
+                    ).takeIf { it.exists() && it.length() > 0L }
+                }
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(
+                            cachedThumb ?: ComicPageRequest(
+                                comicUri = comic.uri,
+                                pageIndex = 0,
+                                fileNameHint = comic.fileName,
+                                isCover = true
+                            )
+                        )
+                        .crossfade(true)
+                        .size(400, 600)
+                        .build(),
+                    contentDescription = comic.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
+        }
 
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
+        Column(
+            modifier = Modifier.padding(top = CbxSpacing.sm, bottom = CbxSpacing.xs)
+        ) {
+            Text(
+                text = comic.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                minLines = 2
+            )
+
+            Spacer(modifier = Modifier.height(CbxSpacing.xs))
+
+            if (comic.isBundle) {
                 Text(
-                    text = comic.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    minLines = 2
+                    text = "Colección comprimida",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { comic.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(MaterialTheme.shapes.small),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(CbxSpacing.xs))
 
-                if (comic.isBundle) {
+                if (comic.totalPages > 0) {
+                    val currentDisplay = (comic.lastReadPage + 1).coerceAtMost(comic.totalPages)
                     Text(
-                        text = "Toca para descomprimir",
+                        text = "$currentDisplay / ${comic.totalPages} págs.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    LinearProgressIndicator(
-                        progress = { comic.progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    Text(
+                        text = "Toca para abrir",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    if (comic.totalPages > 0) {
-                        val currentDisplay = (comic.lastReadPage + 1).coerceAtMost(comic.totalPages)
-                        Text(
-                            text = "$currentDisplay / ${comic.totalPages} págs.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Text(
-                            text = "Toca para abrir",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
         }
@@ -898,12 +892,12 @@ private fun FolderPermissionLostState(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(CbxSpacing.xl),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(CbxSpacing.md)
         ) {
             Icon(
                 imageVector = Icons.Default.FolderOpen,
@@ -922,14 +916,17 @@ private fun FolderPermissionLostState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(onClick = onReauthorize) {
+            Spacer(modifier = Modifier.height(CbxSpacing.xs))
+            Button(
+                onClick = onReauthorize,
+                shape = MaterialTheme.shapes.small
+            ) {
                 Icon(
                     imageVector = Icons.Default.FolderOpen,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.size(8.dp))
+                Spacer(modifier = Modifier.size(CbxSpacing.sm))
                 Text("Reautorizar carpeta")
             }
         }
