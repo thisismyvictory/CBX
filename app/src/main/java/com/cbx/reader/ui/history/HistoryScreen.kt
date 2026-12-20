@@ -52,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.ReadingHistoryItem
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -204,16 +206,23 @@ private fun HistoryCard(
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
+                val cachedThumb = remember(item.uri) {
+                    File(
+                        context.cacheDir,
+                        "thumbnails/${ArchiveCacheManager.sha256Short(item.uri.toString())}.jpg"
+                    ).takeIf { it.exists() && it.length() > 0L }
+                }
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(
-                            ComicPageRequest(
+                            cachedThumb ?: ComicPageRequest(
                                 comicUri = item.uri,
                                 pageIndex = 0,
                                 fileNameHint = item.fileName,
                                 isCover = true
                             )
                         )
+                        .crossfade(true)
                         .size(240, 360)
                         .build(),
                     contentDescription = item.title,

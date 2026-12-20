@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ScreenLockLandscape
 import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -41,8 +44,10 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -328,7 +333,7 @@ fun ReaderScreen(
                     }
                 }
 
-                // Bottom HUD bar with page slider
+                // Bottom HUD bar with - / + page buttons and page slider
                 AnimatedVisibility(
                     visible = uiState.isHudVisible,
                     enter = fadeIn() + slideInVertically { it },
@@ -338,6 +343,32 @@ fun ReaderScreen(
                     ReaderBottomBar(
                         currentPage = uiState.currentPage,
                         totalPages = totalPages,
+                        onPreviousPage = {
+                            val target = (uiState.currentPage - 1).coerceAtLeast(0)
+                            if (target != uiState.currentPage) {
+                                viewModel.onPageChanged(target)
+                                coroutineScope.launch {
+                                    if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                        pagerState.animateScrollToPage(target)
+                                    } else {
+                                        listState.animateScrollToItem(target)
+                                    }
+                                }
+                            }
+                        },
+                        onNextPage = {
+                            val target = (uiState.currentPage + 1).coerceAtMost(totalPages - 1)
+                            if (target != uiState.currentPage) {
+                                viewModel.onPageChanged(target)
+                                coroutineScope.launch {
+                                    if (uiState.readingMode == ReadingMode.HORIZONTAL) {
+                                        pagerState.animateScrollToPage(target)
+                                    } else {
+                                        listState.animateScrollToItem(target)
+                                    }
+                                }
+                            }
+                        },
                         onJumpToPage = { targetPage ->
                             viewModel.onPageChanged(targetPage)
                             coroutineScope.launch {
@@ -359,17 +390,31 @@ fun ReaderScreen(
 private fun ReaderBottomBar(
     currentPage: Int,
     totalPages: Int,
+    isRtl: Boolean = false,
+    onPreviousPage: () -> Unit,
+    onNextPage: () -> Unit,
     onJumpToPage: (Int) -> Unit
 ) {
     var sliderValue by remember(currentPage) { mutableFloatStateOf(currentPage.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
 
     val displayedPage = if (isDragging) sliderValue.roundToInt() else currentPage
+    val leftAction = if (isRtl) onNextPage else onPreviousPage
+    val rightAction = if (isRtl) onPreviousPage else onNextPage
+    val leftEnabled = if (isRtl) currentPage < totalPages - 1 else currentPage > 0
+    val rightEnabled = if (isRtl) currentPage > 0 else currentPage < totalPages - 1
+
+    val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
+        containerColor = Color(0xFF1F222B),
+        contentColor = Color.White,
+        disabledContainerColor = Color(0xFF15171D),
+        disabledContentColor = Color.White.copy(alpha = 0.3f)
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.80f))
+            .background(Color(0xD90E0F13))
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
@@ -378,14 +423,39 @@ private fun ReaderBottomBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FilledTonalIconButton(
+                onClick = leftAction,
+                enabled = leftEnabled,
+                colors = buttonColors,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Remove,
+                    contentDescription = if (isRtl) "Página siguiente" else "Página anterior"
+                )
+            }
+
             Text(
                 text = "Página ${displayedPage + 1} / $totalPages",
                 color = Color.White,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.titleMedium
             )
+
+            FilledTonalIconButton(
+                onClick = rightAction,
+                enabled = rightEnabled,
+                colors = buttonColors,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = if (isRtl) "Página anterior" else "Página siguiente"
+                )
+            }
         }
 
         if (totalPages > 1) {
+            Spacer(modifier = Modifier.height(4.dp))
             Slider(
                 value = if (isDragging) sliderValue else currentPage.toFloat(),
                 onValueChange = { value ->

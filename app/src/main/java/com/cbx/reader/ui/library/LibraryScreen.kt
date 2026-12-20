@@ -86,8 +86,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.Comic
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -804,17 +806,24 @@ private fun ComicGridCard(
                         )
                     }
                 } else {
+                    val cachedThumb = remember(comic.uri) {
+                        File(
+                            context.cacheDir,
+                            "thumbnails/${ArchiveCacheManager.sha256Short(comic.uri.toString())}.jpg"
+                        ).takeIf { it.exists() && it.length() > 0L }
+                    }
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(
-                                ComicPageRequest(
+                                cachedThumb ?: ComicPageRequest(
                                     comicUri = comic.uri,
                                     pageIndex = 0,
                                     fileNameHint = comic.fileName,
                                     isCover = true
                                 )
                             )
-                            .size(480, 720)
+                            .crossfade(true)
+                            .size(400, 600)
                             .build(),
                         contentDescription = comic.title,
                         contentScale = ContentScale.Crop,

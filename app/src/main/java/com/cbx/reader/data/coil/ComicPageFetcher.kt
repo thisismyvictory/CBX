@@ -16,6 +16,7 @@ import coil.request.Options
 import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.archive.ComicArchiveReaderFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -58,7 +59,7 @@ class ComicPageFetcher(
 ) : Fetcher {
 
     companion object {
-        private const val TAG = "CBX_READER"
+        private const val TAG = "CBX_THUMB"
         private const val THUMB_MAX_WIDTH = 400
         private const val THUMB_JPEG_QUALITY = 82
         private val coverSemaphore = Semaphore(2)
@@ -88,9 +89,10 @@ class ComicPageFetcher(
             )
         }
 
-        // Limit concurrent cover extractions to avoid saturating I/O and CPU on scroll
+        // Limit concurrent cover extractions to avoid saturating I/O and CPU on scroll.
+        // Once a permit is acquired, NonCancellable ensures atomic completion of the thumbnail file.
         return coverSemaphore.withPermit {
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO + NonCancellable) {
                 if (thumbFile.exists() && thumbFile.length() > 0L) {
                     return@withContext SourceResult(
                         source = ImageSource(
@@ -104,26 +106,34 @@ class ComicPageFetcher(
 
                 val rawTemp = File(thumbsDir, "${key}_raw.tmp")
                 val jpegTemp = File(thumbsDir, "${key}_thumb.tmp")
+                val displayName = data.fileNameHint ?: data.comicUri.toString()
                 try {
                     val reader = readerFactory.create(data.comicUri, data.fileNameHint)
-                        ?: error("Formato no soportado para portada: ${data.comicUri}")
+                        ?: error("Formato no soportado para portada: $displayName")
 
                     val extracted = reader.use { it.extractPageToFile(0, rawTemp) }
                     if (!extracted || !rawTemp.exists() || rawTemp.length() == 0L) {
-                        error("No se pudo extraer la portada de ${data.comicUri}")
+                        error("No se pudo extraer la portada de $displayName")
                     }
 
                     val downsampled = decodeDownsampledBitmap(rawTemp, THUMB_MAX_WIDTH)
                     if (downsampled == null) {
-                        // Fallback: if BitmapFactory couldn't decode (e.g. AVIF/unusual), keep rawTemp
-                        rawTemp.renameTo(thumbFile)
+                        // Fallback: if BitmapFactory couldn't decode (e.g. AVIF/unusual), rename atomically
+                        if (thumbFile.exists()) thumbFile.delete()
+                        if (!rawTemp.renameTo(thumbFile)) {
+                            error("No se pudo guardar portada raw de $displayName")
+                        }
                     } else {
                         try {
                             FileOutputStream(jpegTemp).use { out ->
-                                downsampled.compress(Bitmap.CompressFormat.JPEG, THUMB_JPEG_QUALITY, out)
+                                val ok = downsampled.compress(Bitmap.CompressFormat.JPEG, THUMB_JPEG_QUALITY, out)
+                                out.flush()
+                                if (!ok) error("Error comprimiendo JPEG para $displayName")
                             }
                             if (thumbFile.exists()) thumbFile.delete()
-                            jpegTemp.renameTo(thumbFile)
+                            if (!jpegTemp.renameTo(thumbFile)) {
+                                error("No se pudo renombrar miniatura de $displayName")
+                            }
                         } finally {
                             downsampled.recycle()
                         }
@@ -138,7 +148,7 @@ class ComicPageFetcher(
                         dataSource = DataSource.DISK
                     )
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error generando miniatura para ${data.comicUri}", e)
+                    Log.e(TAG, "Fallo portada de $displayName", e)
                     jpegTemp.delete()
                     throw e
                 } finally {
