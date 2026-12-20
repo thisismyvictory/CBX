@@ -16,6 +16,10 @@ enum class ArchiveType {
     CBR
 }
 
+class UnsupportedRar5Exception(
+    message: String = "Este archivo usa formato RAR5, que aún no es compatible. Conviértelo a CBZ/ZIP o RAR4."
+) : Exception(message)
+
 /**
  * Abstraction for reading comic book archives (CBZ/CBR) from local storage or SAF URIs.
  */

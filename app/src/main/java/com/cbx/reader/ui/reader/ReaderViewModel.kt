@@ -1,10 +1,12 @@
 package com.cbx.reader.ui.reader
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cbx.reader.data.archive.ComicArchiveReaderFactory
+import com.cbx.reader.data.archive.UnsupportedRar5Exception
 import com.cbx.reader.data.repository.ComicRepository
 import com.cbx.reader.domain.model.ReadingMode
 import kotlinx.coroutines.Dispatchers
@@ -81,12 +83,13 @@ class ReaderViewModel(
                 }
 
                 if (totalPages <= 0) {
+                    Log.e("CBX_READER", "No se pudieron leer páginas (totalPages=$totalPages) para $comicUri (fileName=$fileName)")
                     _uiState.update {
                         it.copy(
                             title = title,
                             fileName = fileName,
                             isLoading = false,
-                            errorMessage = "No se pudieron leer páginas de este archivo."
+                            errorMessage = "No se pudieron leer las páginas de este archivo."
                         )
                     }
                     return@launch
@@ -110,7 +113,16 @@ class ReaderViewModel(
                         isLoading = false
                     )
                 }
+            } catch (e: UnsupportedRar5Exception) {
+                Log.e("CBX_READER", "Error abriendo $comicUri (RAR5 no soportado)", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "Formato RAR5 no compatible."
+                    )
+                }
             } catch (e: Exception) {
+                Log.e("CBX_READER", "Error abriendo $comicUri", e)
                 _uiState.update {
                     it.copy(
                         isLoading = false,

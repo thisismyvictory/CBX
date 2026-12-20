@@ -1,6 +1,7 @@
 package com.cbx.reader.ui.navigation
 
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,13 @@ private object Routes {
     const val SETTINGS = "settings"
     const val READER = "reader/{comicUri}"
 
-    fun reader(uri: Uri): String = "reader/${Uri.encode(uri.toString())}"
+    fun reader(uri: Uri): String {
+        val encoded = Base64.encodeToString(
+            uri.toString().toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return "reader/$encoded"
+    }
 }
 
 private data class BottomTab(
@@ -144,7 +151,11 @@ fun CbxNavGraph() {
                     )
                 ) { backStackEntry ->
                     val encodedUri = backStackEntry.arguments?.getString("comicUri") ?: return@composable
-                    val comicUri = Uri.parse(Uri.decode(encodedUri))
+                    val decodedString = String(
+                        Base64.decode(encodedUri, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
+                        Charsets.UTF_8
+                    )
+                    val comicUri = Uri.parse(decodedString)
 
                     val readerViewModel: ReaderViewModel = viewModel(
                         factory = ReaderViewModel.Factory(

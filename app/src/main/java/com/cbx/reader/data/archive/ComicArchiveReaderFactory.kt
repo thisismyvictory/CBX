@@ -2,18 +2,56 @@ package com.cbx.reader.data.archive
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 
 /**
- * Creates the appropriate [ComicArchiveReader] for a given comic URI based on
- * file extension or magic header bytes.
+ * Creates the appropriate [ComicArchiveReader] for a given comic URI by inspecting
+ * magic header bytes first (PK -> ZIP/CBZ, Rar! -> RAR/CBR) and falling back to
+ * file extension.
  */
 class ComicArchiveReaderFactory(
     private val context: Context
 ) {
+    companion object {
+        private const val TAG = "CBX_READER"
+    }
+
+    fun isRar5(uri: Uri): Boolean {
+        val header = readMagicBytes(uri, 8) ?: return false
+        return header.size >= 8 &&
+            header[0] == 0x52.toByte() &&
+            header[1] == 0x61.toByte() &&
+            header[2] == 0x72.toByte() &&
+            header[3] == 0x21.toByte() &&
+            header[4] == 0x1A.toByte() &&
+            header[5] == 0x07.toByte() &&
+            header[6] == 0x01.toByte() &&
+            header[7] == 0x00.toByte()
+    }
+
     fun detectArchiveType(uri: Uri, fileNameHint: String? = null): ArchiveType? {
+        // 1. Inspect magic bytes first (handles misnamed .cbr that are actually .zip and vice versa)
+        val header = readMagicBytes(uri, 8)
+        if (header != null) {
+            if (header.size >= 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()) {
+                return ArchiveType.CBZ
+            }
+            if (
+                header.size >= 4 &&
+                header[0] == 0x52.toByte() &&
+                header[1] == 0x61.toByte() &&
+                header[2] == 0x72.toByte() &&
+                header[3] == 0x21.toByte()
+            ) {
+                return ArchiveType.CBR
+            }
+        }
+
+        // 2. Fallback to file extension
         val name = (fileNameHint ?: DocumentFile.fromSingleUri(context, uri)?.name)
             ?.lowercase(Locale.ROOT)
         if (name != null) {
@@ -21,28 +59,7 @@ class ComicArchiveReaderFactory(
             if (name.endsWith(".cbr") || name.endsWith(".rar")) return ArchiveType.CBR
         }
 
-        // Fallback to magic bytes inspection
-        return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                val header = ByteArray(4)
-                val read = stream.read(header)
-                if (read >= 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()) {
-                    ArchiveType.CBZ
-                } else if (
-                    read >= 4 &&
-                    header[0] == 0x52.toByte() &&
-                    header[1] == 0x61.toByte() &&
-                    header[2] == 0x72.toByte() &&
-                    header[3] == 0x21.toByte()
-                ) {
-                    ArchiveType.CBR
-                } else {
-                    null
-                }
-            }
-        } catch (_: Exception) {
-            null
-        }
+        return null
     }
 
     fun create(uri: Uri, fileNameHint: String? = null): ComicArchiveReader? {
@@ -58,7 +75,30 @@ class ComicArchiveReaderFactory(
         return when (detectArchiveType(uri, fileNameHint)) {
             ArchiveType.CBZ -> CbzArchiveReader(context, uri)
             ArchiveType.CBR -> CbrArchiveReader(context, uri)
-            null -> null
+            null -> {
+                Log.e(TAG, "Formato no reconocido para $uri (hint=$fileNameHint)")
+                null
+            }
+        }
+    }
+
+    private fun readMagicBytes(uri: Uri, count: Int): ByteArray? {
+        return try {
+            val stream = if (uri.scheme == "file" && uri.path != null) {
+                val f = File(uri.path!!)
+                if (f.isDirectory) return null
+                FileInputStream(f)
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
+            stream?.use { input ->
+                val buffer = ByteArray(count)
+                val read = input.read(buffer)
+                if (read > 0) buffer.copyOf(read) else null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error leyendo magic bytes de $uri", e)
+            null
         }
     }
 }

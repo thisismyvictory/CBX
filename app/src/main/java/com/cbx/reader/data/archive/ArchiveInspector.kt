@@ -2,15 +2,15 @@ package com.cbx.reader.data.archive
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.github.junrar.Archive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.util.Locale
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
 sealed interface ArchiveInspectionResult {
     data class SingleComic(val pageCount: Int) : ArchiveInspectionResult
@@ -82,55 +82,47 @@ class ArchiveInspector(
             }
         }
 
-    private fun listZipEntries(uri: Uri): List<String> {
+    private suspend fun listZipEntries(uri: Uri): List<String> {
+        val file = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbz") ?: return emptyList()
         val charsets = listOf(StandardCharsets.UTF_8, StandardCharsets.ISO_8859_1)
         for (charset in charsets) {
             try {
-                return readZipEntryNames(uri, charset)
+                return readZipEntryNames(file, charset)
             } catch (_: IllegalArgumentException) {
                 // Retry with ISO-8859-1 for legacy CP437/non-UTF8 zip headers
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("CBX_READER", "Error inspeccionando ZIP $uri", e)
                 return emptyList()
             }
         }
         return emptyList()
     }
 
-    private fun readZipEntryNames(uri: Uri, charset: Charset): List<String> {
+    private fun readZipEntryNames(file: File, charset: Charset): List<String> {
         val names = mutableListOf<String>()
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            ZipInputStream(input.buffered(), charset).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        names.add(entry.name)
-                    }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
+        ZipFile(file, charset).use { zipFile ->
+            val entries = zipFile.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!entry.isDirectory) {
+                    names.add(entry.name)
                 }
             }
         }
         return names
     }
 
-    private fun listRarEntries(uri: Uri): List<String> {
-        val cacheDir = File(context.cacheDir, "cbr_temp").apply { mkdirs() }
-        val tempFile = File(cacheDir, "${uri.toString().hashCode().toUInt()}.cbr")
-        try {
-            if (!tempFile.exists() || tempFile.length() == 0L) {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        input.copyTo(output, bufferSize = DEFAULT_BUFFER_SIZE)
-                    }
-                } ?: return emptyList()
-            }
-            return Archive(tempFile).use { archive ->
+    private suspend fun listRarEntries(uri: Uri): List<String> {
+        val tempFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbr") ?: return emptyList()
+        return try {
+            Archive(tempFile).use { archive ->
                 archive.fileHeaders
                     .filter { !it.isDirectory }
                     .map { it.fileName }
             }
-        } catch (_: Exception) {
-            return emptyList()
+        } catch (e: Exception) {
+            Log.e("CBX_READER", "Error inspeccionando RAR $uri", e)
+            emptyList()
         }
     }
 }
