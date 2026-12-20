@@ -12,6 +12,7 @@ import com.cbx.reader.data.archive.ArchiveInspectionResult
 import com.cbx.reader.data.archive.ExtractedComicItem
 import com.cbx.reader.data.archive.NaturalOrderComparator
 import com.cbx.reader.data.repository.ComicRepository
+import com.cbx.reader.data.repository.FolderAccessException
 import com.cbx.reader.domain.model.Comic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,7 +41,20 @@ class LibraryViewModel(
     private val isExtracting = MutableStateFlow(false)
     private val extractionProgress = MutableStateFlow(0f)
     private val extractedTempComics = MutableStateFlow<List<ExtractedComicItem>?>(null)
+    private val folderAccessError = MutableStateFlow<String?>(null)
     private val errorMessage = MutableStateFlow<String?>(null)
+
+    private data class ErrorState(
+        val folderAccessError: String?,
+        val message: String?
+    )
+
+    private val combinedErrors = combine(
+        folderAccessError,
+        errorMessage
+    ) { accessError, message ->
+        ErrorState(accessError, message)
+    }
 
     private data class NavigationState(
         val folderUri: String?,
@@ -82,8 +96,8 @@ class LibraryViewModel(
         repository.discoveredFolders,
         navigationState,
         extractionState,
-        errorMessage
-    ) { allComics, discoveredFolders, nav, extraction, error ->
+        combinedErrors
+    ) { allComics, discoveredFolders, nav, extraction, errors ->
         val path = nav.path
         val prefix = if (path.isEmpty()) "" else "$path/"
 
@@ -179,7 +193,8 @@ class LibraryViewModel(
             isExtracting = extraction.extracting,
             extractionProgress = extraction.progress,
             extractedTempComics = extraction.extractedItems,
-            errorMessage = error
+            folderAccessError = errors.folderAccessError,
+            errorMessage = errors.message
         )
     }.stateIn(
         scope = viewModelScope,
@@ -297,10 +312,14 @@ class LibraryViewModel(
         savedStateHandle[KEY_SELECTED_TAB] = LibraryTab.LIBRARY.name
         viewModelScope.launch {
             isScanning.value = true
+            folderAccessError.value = null
             errorMessage.value = null
             try {
                 val count = repository.scanFolder(treeUri)
                 Log.d("CBX_SCAN", "onFolderSelected completado: $count cómics procesados para $treeUri")
+            } catch (e: FolderAccessException) {
+                Log.e("CBX_SCAN", "Permiso SAF denegado o carpeta inaccesible para $treeUri", e)
+                folderAccessError.value = e.message ?: "Se perdió el permiso de acceso a la carpeta."
             } catch (e: Exception) {
                 Log.e("CBX_SCAN", "Error en onFolderSelected para $treeUri", e)
                 errorMessage.value = e.localizedMessage ?: "Error al escanear la carpeta"
@@ -313,10 +332,14 @@ class LibraryViewModel(
     fun rescanFolder() {
         viewModelScope.launch {
             isScanning.value = true
+            folderAccessError.value = null
             errorMessage.value = null
             try {
                 val count = repository.rescanCurrentFolder()
                 Log.d("CBX_SCAN", "rescanFolder completado: $count cómics procesados")
+            } catch (e: FolderAccessException) {
+                Log.e("CBX_SCAN", "Permiso SAF revocado o carpeta inaccesible en rescanFolder", e)
+                folderAccessError.value = e.message ?: "Se perdió el permiso de acceso a la carpeta."
             } catch (e: Exception) {
                 Log.e("CBX_SCAN", "Error en rescanFolder", e)
                 errorMessage.value = e.localizedMessage ?: "Error al reescanear la carpeta"

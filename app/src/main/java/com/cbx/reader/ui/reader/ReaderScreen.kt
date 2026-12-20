@@ -356,7 +356,7 @@ fun ReaderScreen(
                 }
 
                         // Bottom HUD slider bar (toggles on center tap)
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = uiState.isHudVisible,
                             enter = fadeIn() + slideInVertically { it },
                             exit = fadeOut() + slideOutVertically { it },

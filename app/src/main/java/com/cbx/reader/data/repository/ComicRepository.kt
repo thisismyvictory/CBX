@@ -2,6 +2,7 @@ package com.cbx.reader.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.cbx.reader.data.archive.ArchiveExtractor
@@ -26,6 +27,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+class FolderAccessException(
+    message: String,
+    cause: Throwable? = null
+) : Exception(message, cause)
 
 data class DiscoveredFolder(
     val name: String,
@@ -165,16 +171,30 @@ class ComicRepository(
     }
 
     /**
-     * Scans the SAF directory tree at [treeUri] recursively using [DocumentFile.fromTreeUri]
-     * and [DocumentFile.listFiles], separating subfolders and CBZ/CBR/ZIP/RAR files,
-     * emitting discovered folders and syncing Room.
+     * Scans the SAF directory tree at [treeUri] recursively using [DocumentsContract],
+     * separating subfolders and CBZ/CBR/ZIP/RAR files in 2 phases (fast list first,
+     * metadata/page count in phase 2). Throws [FolderAccessException] if SAF permission
+     * was revoked or the folder is inaccessible.
      */
     suspend fun scanFolder(treeUri: Uri): Int = withContext(Dispatchers.IO) {
         try {
-            val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
+            val rootDoc = try {
+                DocumentFile.fromTreeUri(context, treeUri)
+            } catch (e: SecurityException) {
+                throw FolderAccessException("Se perdió el permiso de acceso a la carpeta seleccionada.", e)
+            } catch (e: IllegalArgumentException) {
+                throw FolderAccessException("La carpeta seleccionada ya no es válida.", e)
+            }
+
             if (rootDoc == null || !rootDoc.exists() || !rootDoc.isDirectory) {
-                Log.e(SCAN_TAG, "Error escaneando: DocumentFile.fromTreeUri inválido para treeUri=$treeUri")
-                throw IllegalStateException("No se pudo acceder a la carpeta seleccionada.")
+                Log.e(SCAN_TAG, "Carpeta inaccesible o eliminada para treeUri=$treeUri")
+                throw FolderAccessException("No se pudo acceder a la carpeta seleccionada. Es posible que se haya revocado el permiso o movido la carpeta.")
+            }
+
+            val rootDocId = try {
+                DocumentsContract.getTreeDocumentId(treeUri)
+            } catch (e: IllegalArgumentException) {
+                throw FolderAccessException("La URI de la carpeta ya no es válida.", e)
             }
 
             val rootName = rootDoc.name?.takeIf { it.isNotBlank() } ?: "Comics"
@@ -182,13 +202,16 @@ class ComicRepository(
 
             val discoveredFoldersList = mutableListOf<DiscoveredFolder>()
             val discoveredFiles = mutableListOf<DiscoveredComicFile>()
+            val visitedDocIds = hashSetOf(rootDocId)
 
-            scanDocumentDirectoryRecursive(
+            scanTreeWithDocumentsContract(
                 treeUri = treeUri,
-                dirDoc = rootDoc,
+                parentDocId = rootDocId,
                 currentRelativePath = "",
+                visitedDocIds = visitedDocIds,
                 outFolders = discoveredFoldersList,
-                outFiles = discoveredFiles
+                outFiles = discoveredFiles,
+                isRoot = true
             )
 
             _discoveredFolders.value = discoveredFoldersList
@@ -294,66 +317,99 @@ class ComicRepository(
         return if (parentDir.isBlank()) "/" else "$parentDir/"
     }
 
-    private fun scanDocumentDirectoryRecursive(
+    private fun scanTreeWithDocumentsContract(
         treeUri: Uri,
-        dirDoc: DocumentFile,
+        parentDocId: String,
         currentRelativePath: String,
+        visitedDocIds: MutableSet<String>,
         outFolders: MutableList<DiscoveredFolder>,
-        outFiles: MutableList<DiscoveredComicFile>
+        outFiles: MutableList<DiscoveredComicFile>,
+        isRoot: Boolean = false
     ) {
-        val files = try {
-            dirDoc.listFiles()
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+
+        val cursor = try {
+            context.contentResolver.query(childrenUri, projection, null, null, null)
+        } catch (e: SecurityException) {
+            throw FolderAccessException("Se perdió el permiso de acceso a la carpeta seleccionada.", e)
+        } catch (e: IllegalArgumentException) {
+            if (isRoot) {
+                throw FolderAccessException("La carpeta seleccionada ya no es accesible.", e)
+            }
+            Log.w(SCAN_TAG, "Subcarpeta inaccesible ($currentRelativePath): ${e.message}")
+            return
         } catch (e: Exception) {
-            Log.e(SCAN_TAG, "Error escaneando", e)
+            if (isRoot) {
+                throw FolderAccessException("No se pudo leer la carpeta seleccionada.", e)
+            }
+            Log.e(SCAN_TAG, "Error consultando subcarpeta $currentRelativePath", e)
             return
         }
 
-        Log.d(SCAN_TAG, "treeUri=$treeUri | items=${files.size}")
-
-        for (file in files) {
-            val fileName = file.name
-            val isDir = file.isDirectory
-            Log.d(SCAN_TAG, "name=$fileName | isDirectory=$isDir | isFile=${file.isFile} | uri=${file.uri}")
-
-            if (fileName.isNullOrBlank()) {
-                continue
+        if (cursor == null) {
+            if (isRoot) {
+                throw FolderAccessException("No se obtuvo respuesta al leer la carpeta seleccionada.")
             }
+            return
+        }
 
-            if (isDir) {
-                if (fileName.startsWith(".")) {
-                    Log.d(SCAN_TAG, "Carpeta oculta omitida: $fileName")
-                    continue
-                }
-                val nextPath = if (currentRelativePath.isEmpty()) {
-                    fileName
-                } else {
-                    "$currentRelativePath/$fileName"
-                }
-                outFolders.add(
-                    DiscoveredFolder(
-                        name = fileName,
-                        parentRelativePath = currentRelativePath,
-                        fullRelativePath = nextPath,
-                        uri = file.uri
-                    )
-                )
-                scanDocumentDirectoryRecursive(
-                    treeUri = treeUri,
-                    dirDoc = file,
-                    currentRelativePath = nextPath,
-                    outFolders = outFolders,
-                    outFiles = outFiles
-                )
-            } else {
-                val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                if (extension in SUPPORTED_EXTENSIONS) {
-                    outFiles.add(
-                        DiscoveredComicFile(
-                            uri = file.uri,
+        cursor.use { c ->
+            val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            if (idCol < 0 || nameCol < 0 || mimeCol < 0) return
+
+            while (c.moveToNext()) {
+                val docId = c.getString(idCol) ?: continue
+                val fileName = c.getString(nameCol) ?: continue
+                val mimeType = c.getString(mimeCol) ?: ""
+
+                if (fileName.isBlank()) continue
+
+                if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    if (fileName.startsWith(".") || !visitedDocIds.add(docId)) {
+                        continue
+                    }
+                    val nextPath = if (currentRelativePath.isEmpty()) {
+                        fileName
+                    } else {
+                        "$currentRelativePath/$fileName"
+                    }
+                    val dirUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    outFolders.add(
+                        DiscoveredFolder(
                             name = fileName,
-                            relativePath = currentRelativePath
+                            parentRelativePath = currentRelativePath,
+                            fullRelativePath = nextPath,
+                            uri = dirUri
                         )
                     )
+                    scanTreeWithDocumentsContract(
+                        treeUri = treeUri,
+                        parentDocId = docId,
+                        currentRelativePath = nextPath,
+                        visitedDocIds = visitedDocIds,
+                        outFolders = outFolders,
+                        outFiles = outFiles,
+                        isRoot = false
+                    )
+                } else {
+                    val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    if (extension in SUPPORTED_EXTENSIONS) {
+                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        outFiles.add(
+                            DiscoveredComicFile(
+                                uri = fileUri,
+                                name = fileName,
+                                relativePath = currentRelativePath
+                            )
+                        )
+                    }
                 }
             }
         }

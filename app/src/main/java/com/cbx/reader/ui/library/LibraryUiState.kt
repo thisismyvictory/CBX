@@ -28,5 +28,6 @@ data class LibraryUiState(
     val isExtracting: Boolean = false,
     val extractionProgress: Float = 0f,
     val extractedTempComics: List<ExtractedComicItem>? = null,
+    val folderAccessError: String? = null,
     val errorMessage: String? = null
 )

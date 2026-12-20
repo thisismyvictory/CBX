@@ -353,6 +353,13 @@ fun LibraryScreen(
             }
 
             when {
+                uiState.folderAccessError != null -> {
+                    FolderPermissionLostState(
+                        reason = uiState.folderAccessError ?: "Se perdió el permiso de acceso a la carpeta.",
+                        onReauthorize = { folderPickerLauncher.launch(null) }
+                    )
+                }
+
                 !uiState.hasFolderSelected -> {
                     EmptyLibraryState(
                         hasFolderSelected = false,
@@ -878,6 +885,52 @@ private fun ComicGridCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPermissionLostState(
+    reason: String,
+    onReauthorize: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.FolderOpen,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.error
+            )
+            Text(
+                text = "Permiso de carpeta perdido",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(onClick = onReauthorize) {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("Reautorizar carpeta")
             }
         }
     }
