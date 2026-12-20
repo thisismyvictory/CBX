@@ -7,6 +7,11 @@
     <string name="action_back">Volver</string>
     <string name="action_retry">Reintentar</string>
 
+    <!-- Navigation -->
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_history">Historial</string>
+    <string name="nav_settings">Ajustes</string>
+
     <!-- Library -->
     <string name="library_tab_library">Biblioteca</string>
     <string name="library_tab_directories">Directorios</string>
@@ -18,7 +23,7 @@
     <string name="library_rescan">Reescanear</string>
     <string name="library_go_up">Subir</string>
     <string name="library_go_up_level">Subir nivel</string>
-    <string name="library_bundle_prompt">Contiene varios cómics. ¿Deseas descomprimirlo para leerlos?</string>
+    <string name="library_bundle_prompt">Archivo con múltiples cómics. ¿Cómo quieres abrirlo?</string>
     <string name="library_extract_temp_and_read">Descomprimir en temporal y leer</string>
     <string name="library_extract_to_current_folder">Extraer en la carpeta actual</string>
     <string name="library_extracting_title">Descomprimiendo…</string>
@@ -31,16 +36,26 @@
     <string name="library_collection_badge">Colección</string>
     <string name="library_collection_compressed">Colección comprimida</string>
     <string name="library_pages_progress">%1$d / %2$d págs.</string>
-    <string name="library_tap_to_open">Toca para abrir</string>
+    <string name="library_tap_to_open">Continuar leyendo</string>
     <string name="library_permission_lost_title">Permiso de carpeta perdido</string>
-    <string name="library_permission_lost_default">Se perdió el permiso de acceso a la carpeta.</string>
+    <string name="library_permission_lost_default">Se perdió el acceso a la carpeta.</string>
     <string name="library_reauthorize_folder">Reautorizar carpeta</string>
-    <string name="library_empty_subfolder_title">Esta carpeta está vacía</string>
-    <string name="library_empty_folder_title">No se encontraron archivos CBZ, CBR, ZIP o RAR en la carpeta</string>
-    <string name="library_empty_title">Tu biblioteca está vacía</string>
-    <string name="library_empty_subfolder_subtitle">Regresa al nivel anterior o elige otra carpeta.</string>
-    <string name="library_empty_folder_subtitle">Agrega cómics a la carpeta seleccionada o elige otra ubicación.</string>
-    <string name="library_empty_subtitle">Selecciona la carpeta donde guardas tus cómics (.cbz, .cbr, .zip o .rar) para comenzar.</string>
+    <string name="library_empty_subfolder_title">Sin archivos</string>
+    <string name="library_empty_folder_title">Carpeta sin cómics</string>
+    <string name="library_empty_title">Sin archivos</string>
+    <string name="library_empty_subfolder_subtitle">Sube un nivel o elige otra carpeta.</string>
+    <string name="library_empty_folder_subtitle">Agrega cómics CBZ o CBR a esta carpeta.</string>
+    <string name="library_empty_subtitle">Elige una carpeta con cómics CBZ o CBR.</string>
+
+    <!-- History -->
+    <string name="history_title">Historial</string>
+    <string name="history_clear_action">Limpiar</string>
+    <string name="history_clear_title">Limpiar historial</string>
+    <string name="history_clear_message">¿Eliminar todas las lecturas recientes? El progreso se mantiene.</string>
+    <string name="history_remove_item">Quitar del historial</string>
+    <string name="history_empty_title">Sin lecturas recientes</string>
+    <string name="history_empty_subtitle">Tus cómics abiertos aparecerán aquí.</string>
+    <string name="history_page_progress">Pág. %1$d / %2$d</string>
 
     <!-- Settings -->
     <string name="settings_title">Ajustes</string>

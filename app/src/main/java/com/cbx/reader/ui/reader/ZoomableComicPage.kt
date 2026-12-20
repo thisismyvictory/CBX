@@ -154,9 +154,11 @@ fun ZoomableComicPage(
             },
         contentAlignment = Alignment.Center
     ) {
-        val imageModel = remember(request, retryAttempt) {
+        val imageModel = remember(request, retryAttempt, isWebtoon) {
             ImageRequest.Builder(context)
                 .data(request)
+                .size(2048, 4096)
+                .allowHardware(!isWebtoon)
                 .setParameter("cbx_retry", retryAttempt)
                 .precision(Precision.INEXACT)
                 .build()

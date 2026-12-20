@@ -14,11 +14,13 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -28,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.cbx.reader.CbxApplication
+import com.cbx.reader.R
 import com.cbx.reader.ui.history.HistoryScreen
 import com.cbx.reader.ui.history.HistoryViewModel
 import com.cbx.reader.ui.library.LibraryScreen
@@ -54,14 +57,14 @@ private object Routes {
 
 private data class BottomTab(
     val route: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector
 )
 
 private val bottomTabs = listOf(
-    BottomTab(Routes.LIBRARY, "Biblioteca", Icons.Default.CollectionsBookmark),
-    BottomTab(Routes.HISTORY, "Historial", Icons.Default.History),
-    BottomTab(Routes.SETTINGS, "Ajustes", Icons.Default.Settings)
+    BottomTab(Routes.LIBRARY, R.string.nav_library, Icons.Default.CollectionsBookmark),
+    BottomTab(Routes.HISTORY, R.string.nav_history, Icons.Default.History),
+    BottomTab(Routes.SETTINGS, R.string.nav_settings, Icons.Default.Settings)
 )
 
 @Composable
@@ -92,10 +95,10 @@ fun CbxNavGraph() {
                             icon = {
                                 Icon(
                                     imageVector = tab.icon,
-                                    contentDescription = tab.label
+                                    contentDescription = stringResource(tab.labelRes)
                                 )
                             },
-                            label = { Text(tab.label) }
+                            label = { Text(stringResource(tab.labelRes)) }
                         )
                     }
                 }
@@ -161,7 +164,8 @@ fun CbxNavGraph() {
                         factory = ReaderViewModel.Factory(
                             comicUri = comicUri,
                             repository = app.comicRepository,
-                            readerFactory = app.readerFactory
+                            readerFactory = app.readerFactory,
+                            onReaderClosed = { app.pruneComicPagesAsync() }
                         )
                     )
                     ReaderScreen(

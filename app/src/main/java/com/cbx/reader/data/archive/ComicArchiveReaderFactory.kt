@@ -18,6 +18,49 @@ class ComicArchiveReaderFactory(
 ) {
     companion object {
         private const val TAG = "CBX_READER"
+        private const val MAX_CACHED_READERS = 2
+    }
+
+    private val readerPool = object : LinkedHashMap<String, ComicArchiveReader>(
+        MAX_CACHED_READERS,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ComicArchiveReader>): Boolean {
+            val shouldRemove = size > MAX_CACHED_READERS
+            if (shouldRemove) {
+                eldest.value.close()
+            }
+            return shouldRemove
+        }
+    }
+
+    /**
+     * Returns a pooled [ComicArchiveReader] (LRU, max 2 active) so consecutive page
+     * requests reuse the parsed page index instead of re-reading the archive header.
+     * Callers MUST NOT close the returned reader directly.
+     */
+    fun getOrCreateCached(uri: Uri, fileNameHint: String? = null): ComicArchiveReader? {
+        val key = uri.toString()
+        synchronized(readerPool) {
+            readerPool[key]?.let { return it }
+        }
+        val created = create(uri, fileNameHint) ?: return null
+        synchronized(readerPool) {
+            readerPool[key]?.let {
+                created.close()
+                return it
+            }
+            readerPool[key] = created
+            return created
+        }
+    }
+
+    fun clearPool() {
+        synchronized(readerPool) {
+            readerPool.values.forEach { it.close() }
+            readerPool.clear()
+        }
     }
 
     fun isRar5(uri: Uri): Boolean {

@@ -31,6 +31,12 @@ class CbxApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    fun pruneComicPagesAsync() {
+        appScope.launch {
+            ArchiveCacheManager.pruneComicPages(this@CbxApplication)
+        }
+    }
+
     val database: CbxDatabase by lazy { CbxDatabase.create(this) }
     val preferencesRepository: UserPreferencesRepository by lazy { UserPreferencesRepository(this) }
     val readerFactory: ComicArchiveReaderFactory by lazy { ComicArchiveReaderFactory(this) }

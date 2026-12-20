@@ -11,6 +11,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
@@ -24,6 +25,7 @@ class CbzArchiveReader(
 
     companion object {
         private const val TAG = "CBX_READER"
+        private const val MAX_PAGE_BYTES = 50L * 1024L * 1024L // 50 MB per page
     }
 
     private val mutex = Mutex()
@@ -49,6 +51,9 @@ class CbzArchiveReader(
                     break
                 } catch (e: IllegalArgumentException) {
                     Log.w(TAG, "Charset ${charset.name()} falló en ZipFile $uri: ${e.message}")
+                } catch (e: ZipException) {
+                    Log.e(TAG, "Archivo CBZ/ZIP corrupto o inválido $uri", e)
+                    throw CorruptArchiveException("El archivo CBZ/ZIP está dañado o no es válido.")
                 } catch (e: Exception) {
                     Log.e(TAG, "Error abriendo CBZ con ZipFile $uri", e)
                     return@withContext emptyList()
@@ -95,7 +100,17 @@ class CbzArchiveReader(
                     destinationFile.parentFile?.mkdirs()
                     zipFile.getInputStream(entry).use { input ->
                         FileOutputStream(destinationFile).use { output ->
-                            input.copyTo(output, bufferSize = 16 * 1024)
+                            val buffer = ByteArray(16 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                copied += read
+                                if (copied > MAX_PAGE_BYTES) {
+                                    throw IllegalStateException("La página excede el límite máximo permitido (50 MB).")
+                                }
+                                output.write(buffer, 0, read)
+                            }
                         }
                     }
                     true

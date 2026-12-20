@@ -2,6 +2,7 @@ package com.cbx.reader.ui.history
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,15 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,16 +45,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.cbx.reader.data.archive.ArchiveCacheManager
+import com.cbx.reader.R
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.ReadingHistoryItem
-import java.io.File
+import com.cbx.reader.ui.theme.CbxSpacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,8 +73,8 @@ fun HistoryScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Limpiar historial") },
-            text = { Text("¿Deseas eliminar todo el historial de lectura? Tu progreso en la biblioteca se conservará.") },
+            title = { Text(stringResource(R.string.history_clear_title)) },
+            text = { Text(stringResource(R.string.history_clear_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -82,12 +82,12 @@ fun HistoryScreen(
                         viewModel.clearHistory()
                     }
                 ) {
-                    Text("Limpiar")
+                    Text(stringResource(R.string.history_clear_action))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -98,7 +98,7 @@ fun HistoryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Historial",
+                        text = stringResource(R.string.history_title),
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
@@ -107,7 +107,7 @@ fun HistoryScreen(
                         IconButton(onClick = { showClearDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = "Limpiar historial"
+                                contentDescription = stringResource(R.string.history_clear_title)
                             )
                         }
                     }
@@ -124,26 +124,26 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(24.dp),
+                    .padding(CbxSpacing.xl),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(CbxSpacing.md)
                 ) {
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        modifier = Modifier.size(56.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Sin historial reciente",
+                        text = stringResource(R.string.history_empty_title),
                         style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Los cómics que abras aparecerán aquí para que continúes donde te quedaste.",
+                        text = stringResource(R.string.history_empty_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -152,8 +152,7 @@ fun HistoryScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = CbxSpacing.sm),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -162,10 +161,13 @@ fun HistoryScreen(
                     items = history,
                     key = { it.uri.toString() }
                 ) { item ->
-                    HistoryCard(
+                    HistoryRow(
                         item = item,
                         onClick = { onHistoryClick(item.uri) },
                         onRemove = { viewModel.removeItem(item.uri) }
+                    )
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                     )
                 }
             }
@@ -174,7 +176,7 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistoryCard(
+private fun HistoryRow(
     item: ReadingHistoryItem,
     onClick: () -> Unit,
     onRemove: () -> Unit
@@ -185,113 +187,103 @@ private fun HistoryCard(
             .format(Date(item.lastAccessedAt))
     }
 
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            .clickable(onClick = onClick)
+            .padding(horizontal = CbxSpacing.lg, vertical = CbxSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .width(56.dp)
+                .aspectRatio(2f / 3f)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                    shape = MaterialTheme.shapes.small
+                )
         ) {
-            Box(
-                modifier = Modifier
-                    .width(64.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                val cachedThumb = remember(item.uri) {
-                    File(
-                        context.cacheDir,
-                        "thumbnails/${ArchiveCacheManager.sha256Short(item.uri.toString())}.jpg"
-                    ).takeIf { it.exists() && it.length() > 0L }
-                }
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(
-                            cachedThumb ?: ComicPageRequest(
-                                comicUri = item.uri,
-                                pageIndex = 0,
-                                fileNameHint = item.fileName,
-                                isCover = true
-                            )
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(
+                        ComicPageRequest(
+                            comicUri = item.uri,
+                            pageIndex = 0,
+                            fileNameHint = item.fileName,
+                            isCover = true
                         )
-                        .crossfade(true)
-                        .size(240, 360)
-                        .build(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+                    )
+                    .crossfade(true)
+                    .size(240, 360)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(CbxSpacing.md))
 
-            Column(
-                modifier = Modifier.weight(1f)
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = item.displayLocation,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(CbxSpacing.sm))
+
+            LinearProgressIndicator(
+                progress = { item.progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(MaterialTheme.shapes.small),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(CbxSpacing.xs))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val currentDisplay = (item.lastReadPage + 1).coerceAtMost(item.totalPages)
                 Text(
-                    text = item.displayLocation,
+                    text = stringResource(R.string.history_page_progress, currentDisplay, item.totalPages),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
                 Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LinearProgressIndicator(
-                    progress = { item.progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val currentDisplay = (item.lastReadPage + 1).coerceAtMost(item.totalPages)
-                    Text(
-                        text = "Pág. $currentDisplay / ${item.totalPages}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Quitar del historial",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = formattedDate,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = stringResource(R.string.history_remove_item),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

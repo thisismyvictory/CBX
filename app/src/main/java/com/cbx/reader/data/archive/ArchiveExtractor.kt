@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
@@ -26,6 +28,11 @@ class ArchiveExtractor(
     private val context: Context,
     private val readerFactory: ComicArchiveReaderFactory
 ) {
+    companion object {
+        private const val MAX_ENTRY_BYTES = 50L * 1024L * 1024L // 50 MB per entry
+        private const val MAX_BUNDLE_BYTES = 1536L * 1024L * 1024L // 1.5 GB per bundle
+    }
+
     private val comicArchiveExtensions = setOf("cbz", "cbr", "zip", "rar")
 
     suspend fun extractToTempAndList(
@@ -85,7 +92,9 @@ class ArchiveExtractor(
     ) {
         val totalEntries = countZipEntries(uri).coerceAtLeast(1)
         var processed = 0
-        val canonicalDest = destDir.canonicalPath
+        var totalExtractedBytes = 0L
+        val canonicalDestDir = destDir.canonicalFile
+        val canonicalDestPrefix = canonicalDestDir.path + File.separator
 
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input.buffered()).use { zip ->
@@ -93,11 +102,13 @@ class ArchiveExtractor(
                 while (entry != null) {
                     val cleanName = entry.name.replace('\\', '/')
                     if (!entry.isDirectory && !shouldIgnoreEntry(cleanName)) {
-                        val outFile = File(destDir, cleanName)
-                        if (outFile.canonicalPath.startsWith(canonicalDest)) {
+                        val outFile = File(canonicalDestDir, cleanName).canonicalFile
+                        if (outFile.path.startsWith(canonicalDestPrefix)) {
                             outFile.parentFile?.mkdirs()
+                            val remainingBundle = (MAX_BUNDLE_BYTES - totalExtractedBytes).coerceAtLeast(0L)
+                            val entryLimit = minOf(MAX_ENTRY_BYTES, remainingBundle)
                             FileOutputStream(outFile).use { output ->
-                                zip.copyTo(output, bufferSize = DEFAULT_BUFFER_SIZE)
+                                totalExtractedBytes += copyBounded(zip, output, entryLimit)
                             }
                         }
                     }
@@ -115,8 +126,13 @@ class ArchiveExtractor(
         destDir: File,
         onProgress: (Float) -> Unit
     ) {
+        if (readerFactory.isRar5(uri)) {
+            throw UnsupportedRar5Exception()
+        }
         val rarFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbr") ?: return
-        val canonicalDest = destDir.canonicalPath
+        val canonicalDestDir = destDir.canonicalFile
+        val canonicalDestPrefix = canonicalDestDir.path + File.separator
+        var totalExtractedBytes = 0L
 
         Archive(rarFile).use { archive ->
             val headers = archive.fileHeaders.filter {
@@ -125,11 +141,19 @@ class ArchiveExtractor(
             val total = headers.size.coerceAtLeast(1)
             headers.forEachIndexed { index, header ->
                 val cleanName = header.fileName.replace('\\', '/')
-                val outFile = File(destDir, cleanName)
-                if (outFile.canonicalPath.startsWith(canonicalDest)) {
+                val outFile = File(canonicalDestDir, cleanName).canonicalFile
+                if (outFile.path.startsWith(canonicalDestPrefix)) {
+                    val declaredSize = header.fullUnpackSize
+                    if (declaredSize > MAX_ENTRY_BYTES || totalExtractedBytes + declaredSize > MAX_BUNDLE_BYTES) {
+                        throw IllegalStateException("Archivo excede el límite máximo de descompresión permitido.")
+                    }
                     outFile.parentFile?.mkdirs()
                     FileOutputStream(outFile).use { output ->
                         archive.extractFile(header, output)
+                    }
+                    totalExtractedBytes += outFile.length()
+                    if (totalExtractedBytes > MAX_BUNDLE_BYTES) {
+                        throw IllegalStateException("El bundle excede el límite máximo de descompresión permitido.")
                     }
                 }
                 onProgress(((index + 1).toFloat() / total.toFloat()).coerceIn(0f, 1f))
@@ -145,6 +169,7 @@ class ArchiveExtractor(
         val totalEntries = countZipEntries(uri).coerceAtLeast(1)
         var processed = 0
         var extractedCount = 0
+        val dirCache = mutableMapOf<String, DocumentFile>()
 
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input.buffered()).use { zip ->
@@ -152,7 +177,7 @@ class ArchiveExtractor(
                 while (entry != null) {
                     val cleanName = entry.name.replace('\\', '/').trimStart('/')
                     if (!entry.isDirectory && !shouldIgnoreEntry(cleanName)) {
-                        val docFile = createNestedDocumentFile(rootDoc, cleanName)
+                        val docFile = createNestedDocumentFile(rootDoc, cleanName, dirCache)
                         if (docFile != null) {
                             context.contentResolver.openOutputStream(docFile.uri)?.use { output ->
                                 zip.copyTo(output, bufferSize = DEFAULT_BUFFER_SIZE)
@@ -175,8 +200,12 @@ class ArchiveExtractor(
         rootDoc: DocumentFile,
         onProgress: (Float) -> Unit
     ): Int {
+        if (readerFactory.isRar5(uri)) {
+            throw UnsupportedRar5Exception()
+        }
         val rarFile = ArchiveCacheManager.getLocalArchiveFile(context, uri, "cbr") ?: return 0
         var extractedCount = 0
+        val dirCache = mutableMapOf<String, DocumentFile>()
 
         Archive(rarFile).use { archive ->
             val headers = archive.fileHeaders.filter {
@@ -185,7 +214,7 @@ class ArchiveExtractor(
             val total = headers.size.coerceAtLeast(1)
             headers.forEachIndexed { index, header ->
                 val cleanName = header.fileName.replace('\\', '/').trimStart('/')
-                val docFile = createNestedDocumentFile(rootDoc, cleanName)
+                val docFile = createNestedDocumentFile(rootDoc, cleanName, dirCache)
                 if (docFile != null) {
                     context.contentResolver.openOutputStream(docFile.uri)?.use { output ->
                         archive.extractFile(header, output)
@@ -198,18 +227,31 @@ class ArchiveExtractor(
         return extractedCount
     }
 
-    private fun createNestedDocumentFile(rootDoc: DocumentFile, relativePath: String): DocumentFile? {
+    private fun createNestedDocumentFile(
+        rootDoc: DocumentFile,
+        relativePath: String,
+        dirCache: MutableMap<String, DocumentFile>
+    ): DocumentFile? {
         val parts = relativePath.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
         if (parts.isEmpty()) return null
 
         var currentDir = rootDoc
+        val keyBuilder = StringBuilder()
         for (i in 0 until parts.lastIndex) {
             val dirName = parts[i]
-            val existing = currentDir.findFile(dirName)
-            currentDir = if (existing != null && existing.isDirectory) {
-                existing
-            } else {
-                currentDir.createDirectory(dirName) ?: return null
+            if (keyBuilder.isNotEmpty()) keyBuilder.append('/')
+            keyBuilder.append(dirName)
+            val cacheKey = keyBuilder.toString()
+
+            currentDir = dirCache[cacheKey] ?: run {
+                val existing = currentDir.findFile(dirName)
+                val resolved = if (existing != null && existing.isDirectory) {
+                    existing
+                } else {
+                    currentDir.createDirectory(dirName) ?: return null
+                }
+                dirCache[cacheKey] = resolved
+                resolved
             }
         }
 
@@ -264,6 +306,21 @@ class ArchiveExtractor(
             }
         }
         return count
+    }
+
+    private fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Long): Long {
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var copied = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            copied += read
+            if (copied > maxBytes) {
+                throw IllegalStateException("Archivo excede el límite máximo de descompresión permitido.")
+            }
+            output.write(buffer, 0, read)
+        }
+        return copied
     }
 
     private fun shouldIgnoreEntry(normalizedPath: String): Boolean {

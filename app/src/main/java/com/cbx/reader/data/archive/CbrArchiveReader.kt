@@ -61,7 +61,14 @@ class CbrArchiveReader(
             val names = mutableListOf<String>()
             try {
                 Archive(file).use { archive ->
-                    archive.fileHeaders
+                    val headers = archive.fileHeaders
+                    if (headers.isNotEmpty() && headers.all { it.isDirectory || it.isEncrypted }) {
+                        if (headers.any { it.isEncrypted }) {
+                            Log.e(TAG, "Archivo CBR encriptado: $uri")
+                            throw EncryptedArchiveException()
+                        }
+                    }
+                    headers
                         .filter { !it.isDirectory && isValidComicImageEntry(it.fileName) }
                         .forEach { header ->
                             names.add(header.fileName)
@@ -69,9 +76,15 @@ class CbrArchiveReader(
                 }
             } catch (e: UnsupportedRar5Exception) {
                 throw e
+            } catch (e: EncryptedArchiveException) {
+                throw e
             } catch (e: RarException) {
-                Log.e(TAG, "Error RarException abriendo CBR $uri", e)
-                return@withContext emptyList()
+                Log.e(TAG, "Error RarException (${e.javaClass.simpleName}) abriendo CBR $uri", e)
+                val info = "${e.javaClass.simpleName} ${e.message.orEmpty()}".lowercase()
+                if (info.contains("encrypt") || info.contains("password")) {
+                    throw EncryptedArchiveException()
+                }
+                throw CorruptArchiveException("El archivo CBR/RAR está dañado o no es compatible.")
             } catch (e: Exception) {
                 Log.e(TAG, "Error abriendo CBR $uri", e)
                 return@withContext emptyList()

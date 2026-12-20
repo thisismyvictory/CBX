@@ -78,6 +78,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cbx.reader.R
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.ReadingMode
+import com.cbx.reader.ui.theme.CbxBackground
+import com.cbx.reader.ui.theme.CbxOnSurface
+import com.cbx.reader.ui.theme.CbxSurface
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -124,7 +127,7 @@ fun ReaderScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(CbxBackground)
     ) {
         when {
             uiState.isLoading -> {
@@ -140,7 +143,7 @@ fun ReaderScreen(
                 ) {
                     Text(
                         text = uiState.errorMessage ?: stringResource(R.string.reader_unknown_error),
-                        color = Color.White,
+                        color = CbxOnSurface,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Row(
@@ -149,9 +152,9 @@ fun ReaderScreen(
                     ) {
                         OutlinedButton(
                             onClick = onBackClick,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                            border = BorderStroke(1.dp, CbxOnSurface.copy(alpha = 0.4f)),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White
+                                contentColor = CbxOnSurface
                             )
                         ) {
                             Text(stringResource(R.string.action_back))
@@ -311,7 +314,7 @@ fun ReaderScreen(
                                         tint = if (uiState.isBrightnessPanelVisible || uiState.readerBrightness >= 0f) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
-                                            Color.White
+                                            CbxOnSurface
                                         }
                                     )
                                 }
@@ -334,10 +337,10 @@ fun ReaderScreen(
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Black.copy(alpha = 0.80f),
-                                titleContentColor = Color.White,
-                                navigationIconContentColor = Color.White,
-                                actionIconContentColor = Color.White
+                                containerColor = CbxSurface.copy(alpha = 0.90f),
+                                titleContentColor = CbxOnSurface,
+                                navigationIconContentColor = CbxOnSurface,
+                                actionIconContentColor = CbxOnSurface
                             ),
                             modifier = Modifier.statusBarsPadding()
                         )
@@ -436,7 +439,7 @@ private fun PersistentPageNavBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF1A1A1A))
+            .background(CbxSurface)
             .navigationBarsPadding()
             .height(46.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -452,7 +455,7 @@ private fun PersistentPageNavBar(
                 contentDescription = stringResource(
                     if (isRtl) R.string.reader_next_page else R.string.reader_previous_page
                 ),
-                tint = Color(0xFFE6E8EE).copy(alpha = if (leftEnabled) 0.9f else 0.25f),
+                tint = CbxOnSurface.copy(alpha = if (leftEnabled) 0.9f else 0.25f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -467,7 +470,7 @@ private fun PersistentPageNavBar(
                 contentDescription = stringResource(
                     if (isRtl) R.string.reader_previous_page else R.string.reader_next_page
                 ),
-                tint = Color(0xFFE6E8EE).copy(alpha = if (rightEnabled) 0.9f else 0.25f),
+                tint = CbxOnSurface.copy(alpha = if (rightEnabled) 0.9f else 0.25f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -488,7 +491,7 @@ private fun ReaderHudBottomBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.80f))
+            .background(CbxSurface.copy(alpha = 0.90f))
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
@@ -498,7 +501,7 @@ private fun ReaderHudBottomBar(
         ) {
             Text(
                 text = stringResource(R.string.reader_page_indicator, displayedPage + 1, totalPages),
-                color = Color.White,
+                color = CbxOnSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -548,10 +551,9 @@ private fun ReaderBrightnessPanel(
     }
 
     Surface(
-        color = Color.Black.copy(alpha = 0.88f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        shadowElevation = 8.dp,
+        color = CbxSurface.copy(alpha = 0.95f),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, CbxOnSurface.copy(alpha = 0.14f)),
         modifier = Modifier.widthIn(min = 240.dp, max = 320.dp)
     ) {
         Column(
@@ -571,7 +573,7 @@ private fun ReaderBrightnessPanel(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.reader_brightness_label, valueLabel),
-                    color = Color.White,
+                    color = CbxOnSurface,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
@@ -581,22 +583,22 @@ private fun ReaderBrightnessPanel(
                         isDragging = false
                         onBrightnessCommit(-1f)
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (isAuto) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f)
+                        if (isAuto) MaterialTheme.colorScheme.primary else CbxOnSurface.copy(alpha = 0.35f)
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (isAuto) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
                         } else {
                             Color.Transparent
                         },
                         contentColor = if (isAuto) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            Color.White
+                            CbxOnSurface
                         }
                     )
                 ) {

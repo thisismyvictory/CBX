@@ -23,19 +23,21 @@ fun isValidComicImageEntry(entryName: String): Boolean {
  */
 object NaturalOrderComparator : Comparator<String> {
     override fun compare(a: String, b: String): Int {
+        val normA = a.replace('\\', '/')
+        val normB = b.replace('\\', '/')
         var i = 0
         var j = 0
-        while (i < a.length && j < b.length) {
-            val charA = a[i]
-            val charB = b[j]
+        while (i < normA.length && j < normB.length) {
+            val charA = normA[i]
+            val charB = normB[j]
             if (charA.isDigit() && charB.isDigit()) {
                 val startA = i
-                while (i < a.length && a[i].isDigit()) i++
+                while (i < normA.length && normA[i].isDigit()) i++
                 val startB = j
-                while (j < b.length && b[j].isDigit()) j++
+                while (j < normB.length && normB[j].isDigit()) j++
 
-                val numA = a.substring(startA, i).trimStart('0')
-                val numB = b.substring(startB, j).trimStart('0')
+                val numA = normA.substring(startA, i).trimStart('0')
+                val numB = normB.substring(startB, j).trimStart('0')
 
                 if (numA.length != numB.length) {
                     return numA.length.compareTo(numB.length)
@@ -53,6 +55,6 @@ object NaturalOrderComparator : Comparator<String> {
                 j++
             }
         }
-        return a.length.compareTo(b.length)
+        return normA.length.compareTo(normB.length)
     }
 }

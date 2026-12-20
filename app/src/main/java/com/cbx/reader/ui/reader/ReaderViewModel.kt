@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cbx.reader.data.archive.ComicArchiveReaderFactory
+import com.cbx.reader.data.archive.CorruptArchiveException
+import com.cbx.reader.data.archive.EncryptedArchiveException
 import com.cbx.reader.data.archive.UnsupportedRar5Exception
 import com.cbx.reader.data.repository.ComicRepository
 import com.cbx.reader.domain.model.ReadingMode
@@ -21,7 +23,8 @@ import kotlinx.coroutines.withContext
 class ReaderViewModel(
     private val comicUri: Uri,
     private val repository: ComicRepository,
-    private val readerFactory: ComicArchiveReaderFactory
+    private val readerFactory: ComicArchiveReaderFactory,
+    private val onReaderClosed: () -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -121,6 +124,22 @@ class ReaderViewModel(
                         errorMessage = e.message ?: "Formato RAR5 no compatible."
                     )
                 }
+            } catch (e: EncryptedArchiveException) {
+                Log.e("CBX_READER", "Error abriendo $comicUri (archivo encriptado)", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "El archivo está protegido con contraseña."
+                    )
+                }
+            } catch (e: CorruptArchiveException) {
+                Log.e("CBX_READER", "Error abriendo $comicUri (archivo dañado)", e)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "El archivo está dañado o no es válido."
+                    )
+                }
             } catch (e: Exception) {
                 Log.e("CBX_READER", "Error abriendo $comicUri", e)
                 _uiState.update {
@@ -203,14 +222,20 @@ class ReaderViewModel(
         }
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        onReaderClosed()
+    }
+
     class Factory(
         private val comicUri: Uri,
         private val repository: ComicRepository,
-        private val readerFactory: ComicArchiveReaderFactory
+        private val readerFactory: ComicArchiveReaderFactory,
+        private val onReaderClosed: () -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ReaderViewModel(comicUri, repository, readerFactory) as T
+            return ReaderViewModel(comicUri, repository, readerFactory, onReaderClosed) as T
         }
     }
 }

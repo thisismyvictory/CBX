@@ -47,8 +47,6 @@ import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,11 +87,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.cbx.reader.R
-import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.coil.ComicPageRequest
 import com.cbx.reader.domain.model.Comic
 import com.cbx.reader.ui.theme.CbxSpacing
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,39 +194,35 @@ fun LibraryScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .heightIn(max = 320.dp)
                 ) {
                     items(extractedList, key = { it.uri.toString() }) { item ->
-                        Card(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     viewModel.dismissExtractedList()
                                     onComicClick(item.uri)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
+                                }
+                                .padding(vertical = CbxSpacing.md, horizontal = CbxSpacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CbxSpacing.md)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                        )
                     }
                 }
             },
@@ -822,16 +814,10 @@ private fun ComicGridCard(
                     )
                 }
             } else {
-                val cachedThumb = remember(comic.uri) {
-                    File(
-                        context.cacheDir,
-                        "thumbnails/${ArchiveCacheManager.sha256Short(comic.uri.toString())}.jpg"
-                    ).takeIf { it.exists() && it.length() > 0L }
-                }
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(
-                            cachedThumb ?: ComicPageRequest(
+                            ComicPageRequest(
                                 comicUri = comic.uri,
                                 pageIndex = 0,
                                 fileNameHint = comic.fileName,

@@ -9,8 +9,11 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.cbx.reader.data.archive.ArchiveInspectionResult
+import com.cbx.reader.data.archive.CorruptArchiveException
+import com.cbx.reader.data.archive.EncryptedArchiveException
 import com.cbx.reader.data.archive.ExtractedComicItem
 import com.cbx.reader.data.archive.NaturalOrderComparator
+import com.cbx.reader.data.archive.UnsupportedRar5Exception
 import com.cbx.reader.data.repository.ComicRepository
 import com.cbx.reader.data.repository.FolderAccessException
 import com.cbx.reader.domain.model.Comic
@@ -240,12 +243,27 @@ class LibraryViewModel(
         }
 
         viewModelScope.launch {
-            when (repository.inspectArchive(comic.uri, comic.fileName)) {
-                is ArchiveInspectionResult.SingleComic -> onOpenReader(comic.uri)
-                is ArchiveInspectionResult.MultiComicBundle -> pendingBundleComic.value = comic
-                ArchiveInspectionResult.EmptyOrUnsupported -> {
-                    errorMessage.value = "El archivo no contiene imágenes ni cómics válidos."
+            isScanning.value = true
+            errorMessage.value = null
+            try {
+                when (repository.inspectArchive(comic.uri, comic.fileName)) {
+                    is ArchiveInspectionResult.SingleComic -> onOpenReader(comic.uri)
+                    is ArchiveInspectionResult.MultiComicBundle -> pendingBundleComic.value = comic
+                    ArchiveInspectionResult.EmptyOrUnsupported -> {
+                        errorMessage.value = "El archivo no contiene imágenes ni cómics válidos."
+                    }
                 }
+            } catch (e: UnsupportedRar5Exception) {
+                errorMessage.value = e.message ?: "Formato RAR5 no compatible."
+            } catch (e: EncryptedArchiveException) {
+                errorMessage.value = e.message ?: "El archivo está protegido con contraseña."
+            } catch (e: CorruptArchiveException) {
+                errorMessage.value = e.message ?: "El archivo está dañado."
+            } catch (e: Exception) {
+                Log.e("CBX_READER", "Error inspeccionando ${comic.fileName}", e)
+                errorMessage.value = e.localizedMessage ?: "No se pudo inspeccionar el archivo."
+            } finally {
+                isScanning.value = false
             }
         }
     }

@@ -77,6 +77,14 @@ object ArchiveCacheManager {
         }
     }
 
+    suspend fun pruneComicPages(context: Context) = withContext(Dispatchers.IO) {
+        try {
+            trimDirectoryLru(File(context.cacheDir, "comic_pages"), MAX_PAGES_BYTES)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error podando caché de páginas: ${e.message}")
+        }
+    }
+
     suspend fun pruneAppCaches(context: Context) = withContext(Dispatchers.IO) {
         try {
             File(context.cacheDir, "cbr_temp").takeIf { it.exists() }?.deleteRecursively()

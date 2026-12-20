@@ -108,10 +108,10 @@ class ComicPageFetcher(
                 val jpegTemp = File(thumbsDir, "${key}_thumb.tmp")
                 val displayName = data.fileNameHint ?: data.comicUri.toString()
                 try {
-                    val reader = readerFactory.create(data.comicUri, data.fileNameHint)
+                    val reader = readerFactory.getOrCreateCached(data.comicUri, data.fileNameHint)
                         ?: error("Formato no soportado para portada: $displayName")
 
-                    val extracted = reader.use { it.extractPageToFile(0, rawTemp) }
+                    val extracted = reader.extractPageToFile(0, rawTemp)
                     if (!extracted || !rawTemp.exists() || rawTemp.length() == 0L) {
                         error("No se pudo extraer la portada de $displayName")
                     }
@@ -164,14 +164,12 @@ class ComicPageFetcher(
         val cachedFile = File(pagesDir, "${key}_${data.pageIndex}")
 
         if (!cachedFile.exists() || cachedFile.length() == 0L) {
-            val reader = readerFactory.create(data.comicUri, data.fileNameHint)
+            val reader = readerFactory.getOrCreateCached(data.comicUri, data.fileNameHint)
                 ?: error("Formato no soportado: ${data.comicUri}")
-            reader.use {
-                val extracted = it.extractPageToFile(data.pageIndex, cachedFile)
-                if (!extracted) {
-                    cachedFile.delete()
-                    error("No se pudo extraer página ${data.pageIndex} de ${data.comicUri}")
-                }
+            val extracted = reader.extractPageToFile(data.pageIndex, cachedFile)
+            if (!extracted) {
+                cachedFile.delete()
+                error("No se pudo extraer página ${data.pageIndex} de ${data.comicUri}")
             }
         }
 
