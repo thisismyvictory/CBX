@@ -29,6 +29,7 @@ class CbzArchiveReader(
     }
 
     private val mutex = Mutex()
+    @Volatile private var closeRequested = false
     private var cachedPages: List<ComicPageInfo>? = null
     private var cachedLocalFile: File? = null
     private var openZipFile: ZipFile? = null
@@ -107,7 +108,8 @@ class CbzArchiveReader(
         val targetEntry = pages.getOrNull(pageIndex)?.entryName ?: return false
 
         return mutex.withLock {
-            withContext(Dispatchers.IO) {
+            try {
+                withContext(Dispatchers.IO) {
                 val startMs = System.currentTimeMillis()
                 val localFile = ensureLocalFile() ?: return@withContext false
 
@@ -142,8 +144,16 @@ class CbzArchiveReader(
                     true
                 } catch (e: Exception) {
                     closeZipQuietly()
-                    Log.e(TAG, "Error extrayendo página $pageIndex ($targetEntry) de $uri", e)
+                    Log.e(TAG, "Extractor .cbz error pág=$pageIndex ($targetEntry): ${e.javaClass.simpleName}: ${e.message} uri=$uri", e)
                     false
+                }
+                }
+            } finally {
+                if (closeRequested) {
+                    closeZipQuietly()
+                    cachedPages = null
+                    cachedLocalFile = null
+                    closeRequested = false
                 }
             }
         }
@@ -157,9 +167,23 @@ class CbzArchiveReader(
         openZipFile = null
     }
 
+    /**
+     * Called by the reader pool on LRU eviction. If an extraction is in flight we must NOT
+     * close the underlying archive under it (that caused "zip file closed"/IOException
+     * mid-read); defer the close to the end of the current locked operation instead.
+     */
     override fun close() {
-        closeZipQuietly()
-        cachedPages = null
-        cachedLocalFile = null
+        if (mutex.tryLock()) {
+            try {
+                closeZipQuietly()
+                cachedPages = null
+                cachedLocalFile = null
+            } finally {
+                mutex.unlock()
+            }
+        } else {
+            Log.d(TAG, "close() diferido: extracción en curso para $uri")
+            closeRequested = true
+        }
     }
 }

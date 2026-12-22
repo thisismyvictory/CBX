@@ -212,12 +212,12 @@ class ReaderViewModel(
         }
     }
 
-    fun cycleOrientation() {
+    /** Toggles only between locked portrait and locked landscape (no auto-rotation). */
+    fun toggleOrientation() {
         _uiState.update { state ->
             val next = when (state.orientationMode) {
-                ReaderOrientationMode.AUTO -> ReaderOrientationMode.PORTRAIT
                 ReaderOrientationMode.PORTRAIT -> ReaderOrientationMode.LANDSCAPE
-                ReaderOrientationMode.LANDSCAPE -> ReaderOrientationMode.AUTO
+                ReaderOrientationMode.LANDSCAPE -> ReaderOrientationMode.PORTRAIT
             }
             state.copy(orientationMode = next)
         }

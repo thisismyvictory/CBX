@@ -3,7 +3,6 @@ package com.cbx.reader
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
-import android.util.Log
 import coil.Coil
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -26,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.io.File
 
 class CbxApplication : Application(), ImageLoaderFactory {
 
@@ -45,50 +43,40 @@ class CbxApplication : Application(), ImageLoaderFactory {
         }
     }
 
+    /**
+     * Prefetch is TEMPORARILY DISABLED. It used to extract pages straight into the final
+     * comic_pages file without a lock or temp file, racing with Coil's fetcher for the
+     * same page (the pager already composes N+1 via beyondViewportPageCount). The second
+     * writer truncated the file while BitmapFactory was decoding it -> decode error / black page
+     * from page ~3 onwards. Extraction now goes through PageFileCache (locked + atomic), and
+     * HorizontalPager's beyondViewportPageCount already preloads the neighbour page.
+     */
     fun prefetchComicPages(
         comicUri: Uri,
         fileName: String,
         pages: List<Int>,
         readingMode: ReadingMode
     ) {
+        if (!PREFETCH_ENABLED) return
         val metrics = resources.displayMetrics
         val targetW = metrics.widthPixels.coerceIn(480, 1600)
         val screenH = metrics.heightPixels.coerceIn(720, 2560)
-        val isWebtoon = readingMode == ReadingMode.WEBTOON
-        val targetH = if (isWebtoon) (targetW * 3).coerceAtMost(3200) else screenH
+        val targetH = if (readingMode == ReadingMode.WEBTOON) (targetW * 3).coerceAtMost(3200) else screenH
         val loader = Coil.imageLoader(this)
-
-        appScope.launch {
-            val pagesDir = File(cacheDir, "comic_pages").apply { mkdirs() }
-            val key = ArchiveCacheManager.sha256Short(comicUri.toString())
-            val reader = readerFactory.getOrCreateCached(comicUri, fileName.ifBlank { null }) ?: return@launch
-
-            for (pageIndex in pages) {
-                val cachedFile = File(pagesDir, "${key}_$pageIndex")
-                if (!cachedFile.exists() || cachedFile.length() == 0L) {
-                    val ok = reader.extractPageToFile(pageIndex, cachedFile)
-                    if (!ok) {
-                        cachedFile.delete()
-                        continue
-                    }
-                    Log.d("CBX_READER", "prefetch extracted pág=$pageIndex")
-                }
-
-                val request = ImageRequest.Builder(this@CbxApplication)
-                    .data(
-                        ComicPageRequest(
-                            comicUri = comicUri,
-                            pageIndex = pageIndex,
-                            fileNameHint = fileName
-                        )
-                    )
-                    .size(targetW, targetH)
-                    .allowHardware(!isWebtoon)
-                    .precision(Precision.INEXACT)
-                    .build()
-                loader.enqueue(request)
-            }
+        for (pageIndex in pages) {
+            // Goes through ComicPageFetcher -> PageFileCache, so it is thread-safe.
+            val request = ImageRequest.Builder(this)
+                .data(ComicPageRequest(comicUri = comicUri, pageIndex = pageIndex, fileNameHint = fileName))
+                .size(targetW, targetH)
+                .allowHardware(false)
+                .precision(Precision.INEXACT)
+                .build()
+            loader.enqueue(request)
         }
+    }
+
+    private companion object {
+        const val PREFETCH_ENABLED = false
     }
 
     val database: CbxDatabase by lazy { CbxDatabase.create(this) }

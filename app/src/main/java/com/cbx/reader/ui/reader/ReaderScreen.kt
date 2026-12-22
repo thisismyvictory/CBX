@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ScreenLockLandscape
 import androidx.compose.material.icons.filled.ScreenLockPortrait
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewDay
 import androidx.compose.material.icons.filled.WbSunny
@@ -97,9 +96,19 @@ fun ReaderScreen(
     val activity = remember(context) { context.findActivity() }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
 
+    // Lock rotation while reading: start in portrait, change only via the rotate button,
+    // and restore whatever orientation the activity had when leaving the reader.
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation
+            ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            activity?.requestedOrientation = previousOrientation
+        }
+    }
+
     LaunchedEffect(uiState.orientationMode, activity) {
         activity?.requestedOrientation = when (uiState.orientationMode) {
-            ReaderOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             ReaderOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ReaderOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
@@ -115,7 +124,6 @@ fun ReaderScreen(
     DisposableEffect(activity) {
         onDispose {
             if (activity != null) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 val window = activity.window
                 val layoutParams = window.attributes
                 layoutParams.screenBrightness = -1f
@@ -289,11 +297,8 @@ fun ReaderScreen(
                                 }
                             },
                             actions = {
-                                IconButton(onClick = { viewModel.cycleOrientation() }) {
+                                IconButton(onClick = { viewModel.toggleOrientation() }) {
                                     val (orientationIcon, orientationDescRes) = when (uiState.orientationMode) {
-                                        ReaderOrientationMode.AUTO -> {
-                                            Icons.Default.ScreenRotation to R.string.reader_orientation_auto
-                                        }
                                         ReaderOrientationMode.PORTRAIT -> {
                                             Icons.Default.ScreenLockPortrait to R.string.reader_orientation_portrait
                                         }

@@ -15,6 +15,7 @@ import coil.key.Keyer
 import coil.request.Options
 import com.cbx.reader.data.archive.ArchiveCacheManager
 import com.cbx.reader.data.archive.ComicArchiveReaderFactory
+import com.cbx.reader.data.archive.PageFileCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Semaphore
@@ -159,19 +160,16 @@ class ComicPageFetcher(
     }
 
     private suspend fun fetchFullPage(): FetchResult {
-        val pagesDir = File(context.cacheDir, "comic_pages").apply { mkdirs() }
-        val key = ArchiveCacheManager.sha256Short(data.comicUri.toString())
-        val cachedFile = File(pagesDir, "${key}_${data.pageIndex}")
-
-        if (!cachedFile.exists() || cachedFile.length() == 0L) {
-            val reader = readerFactory.getOrCreateCached(data.comicUri, data.fileNameHint)
-                ?: error("Formato no soportado: ${data.comicUri}")
-            val extracted = reader.extractPageToFile(data.pageIndex, cachedFile)
-            if (!extracted) {
-                cachedFile.delete()
-                error("No se pudo extraer página ${data.pageIndex} de ${data.comicUri}")
-            }
-        }
+        // Atomic, per-page-locked extraction shared with the prefetcher (see PageFileCache).
+        val cachedFile = PageFileCache.ensurePageFile(
+            context = context,
+            readerFactory = readerFactory,
+            comicUri = data.comicUri,
+            fileNameHint = data.fileNameHint,
+            pageIndex = data.pageIndex
+        ) ?: error(
+            "No se pudo extraer página ${data.pageIndex} (.${data.fileNameHint?.substringAfterLast('.', "")}) de ${data.comicUri}"
+        )
 
         return SourceResult(
             source = ImageSource(

@@ -72,7 +72,6 @@
 
     <!-- Reader -->
     <string name="reader_unknown_error">Error desconocido</string>
-    <string name="reader_orientation_auto">Orientación automática</string>
     <string name="reader_orientation_portrait">Orientación vertical</string>
     <string name="reader_orientation_landscape">Orientación horizontal</string>
     <string name="reader_brightness_cd">Brillo del lector</string>

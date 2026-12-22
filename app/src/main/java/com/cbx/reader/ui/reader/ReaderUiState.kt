@@ -4,7 +4,6 @@ import android.net.Uri
 import com.cbx.reader.domain.model.ReadingMode
 
 enum class ReaderOrientationMode {
-    AUTO,
     PORTRAIT,
     LANDSCAPE
 }
@@ -16,7 +15,7 @@ data class ReaderUiState(
     val totalPages: Int = 0,
     val currentPage: Int = 0,
     val readingMode: ReadingMode = ReadingMode.HORIZONTAL,
-    val orientationMode: ReaderOrientationMode = ReaderOrientationMode.AUTO,
+    val orientationMode: ReaderOrientationMode = ReaderOrientationMode.PORTRAIT,
     val readerBrightness: Float = -1f,
     val isBrightnessPanelVisible: Boolean = false,
     val isHudVisible: Boolean = false,

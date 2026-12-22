@@ -172,7 +172,8 @@ fun ZoomableComicPage(
             ImageRequest.Builder(context)
                 .data(request)
                 .size(targetWidthPx, targetHeightPx)
-                .allowHardware(!isWebtoon)
+                // Software bitmaps: avoids black frames with hardware bitmaps under graphicsLayer zoom/pan.
+                .allowHardware(false)
                 .setParameter("cbx_retry", retryAttempt)
                 .precision(Precision.INEXACT)
                 .listener(
@@ -189,9 +190,18 @@ fun ZoomableComicPage(
                     },
                     onError = { _, result ->
                         val elapsed = System.currentTimeMillis() - loadStartMs
+                        val t = result.throwable
+                        val ext = request.fileNameHint?.substringAfterLast('.', "")?.lowercase().orEmpty()
+                        val hint = if (t is OutOfMemoryError || t.message?.contains("too large", true) == true) {
+                            " [MEMORIA/TEXTURA: bitmap demasiado grande para ${targetWidthPx}x${targetHeightPx}]"
+                        } else {
+                            ""
+                        }
                         Log.e(
                             "CBX_READER",
-                            "Coil error pág=${request.pageIndex} en ${elapsed}ms: ${result.throwable.message}"
+                            "Coil error pág=${request.pageIndex} ext=.$ext en ${elapsed}ms: " +
+                                "${t.javaClass.name}: ${t.message}$hint",
+                            t
                         )
                     }
                 )
